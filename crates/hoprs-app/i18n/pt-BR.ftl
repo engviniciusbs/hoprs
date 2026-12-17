@@ -115,7 +115,8 @@ sidebar-collapse = Recolher
 sidebar-expand = Expandir
 no-workspaces = Nenhum workspace ainda
 no-sites = Nenhum site ainda
-import-filezilla = Importar do FileZilla
+import-sites = Importar sites…
+palette-import = Importar sites (.hoprs ou FileZilla)…
 settings = Configurações
 key-settings = Ctrl ,
 key-settings-macos = ⌘ ,
@@ -488,14 +489,19 @@ also-covers-one-host = A linha { $line } também cobre outros hosts (um padrão 
 also-covers-other-hosts = As linhas { $lines } também cobrem outros hosts (padrões ou listas de nomes): removê-las esquece estas chaves para eles também.
 # A connected tab whose site's host or port changed (an edit, a restore).
 
-## Import from FileZilla
-import-title = Importar do FileZilla
+## Import sites (a .hoprs file or FileZilla's sitemanager.xml)
+import-title = Importar sites
 import-step-file = 1  Arquivo
-import-step-folders = 2  Pastas
+import-step-options = 2  Opções
 import-step-report = 3  Relatório
-import-file-label = Arquivo do gerenciador de sites do FileZilla
-import-file-hint = Normalmente o sitemanager.xml, na pasta de configuração do FileZilla. As senhas vão para o keyring do sistema.
-import-path-required = Escolha o arquivo sitemanager.xml
+import-file-label = Arquivo
+import-file-hint = Um arquivo .hoprs exportado pelo hoprs ou o sitemanager.xml do FileZilla. As senhas vão para o keyring do sistema.
+import-filezilla-found = FileZilla encontrado neste computador
+import-filezilla-use = Usar
+import-checking = Lendo o arquivo…
+import-password-hint = A senha digitada quando o arquivo foi exportado.
+import-partial-note = Este arquivo tem um site ou um workspace. O que é novo é adicionado; os sites e workspaces que você tem continuam.
+import-action = Importar
 choose-file = Escolher…
 next = Avançar
 back = Voltar
@@ -517,8 +523,9 @@ delete-sitemanager-confirm = Excluir o sitemanager.xml do FileZilla? O FileZilla
 deleting-sitemanager = Excluindo…
 sitemanager-deleted = sitemanager.xml excluído
 done = Concluído
-pick-sitemanager = Escolha o sitemanager.xml do FileZilla
-pick-filter-xml = Arquivos XML
+pick-import = Escolher um arquivo .hoprs ou o sitemanager.xml do FileZilla
+pick-filter-import = Arquivos do hoprs e do FileZilla
+pick-filter-all = Todos os arquivos
 
 ## Settings
 settings-general = Geral
@@ -527,7 +534,7 @@ settings-transfers-description = Quantos arquivos andam ao mesmo tempo, o que fa
 settings-compare-description = Quando as pastas são comparadas e quais nomes ficam de fora.
 settings-editing-description = O editor que abre os arquivos remotos.
 settings-terminal-description = A aparência das abas de terminal e quanto elas lembram.
-settings-backup-description = Salve seus sites, workspaces e senhas em um arquivo, ou restaure-os.
+settings-backup-description = Salve seus sites, workspaces e senhas em um arquivo, ou importe-os de um.
 settings-agents-description = Deixe agentes de código trabalharem nos sites que você permitir.
 agents-allow = Permitir que agentes se conectem ao hoprs
 agents-allow-hint = Enquanto estiver ativado, um programa rodando como você neste computador pode acessar o hoprs. Cada site ainda precisa do próprio nível, definido no formulário do site.
@@ -568,7 +575,7 @@ increase = +
 backup = Backup
 backup-hint = Um arquivo criptografado com todos os sites, workspaces e senhas salvas. Guarde a senha: sem ela o backup não pode ser aberto.
 export-backup = Exportar backup…
-restore-backup = Restaurar backup…
+import-backup = Importar backup…
 backup-file = Arquivo
 backup-password = Senha
 backup-password-confirm = Senha de novo
@@ -577,9 +584,8 @@ backup-password-required = Digite uma senha
 backup-passwords-differ = As senhas não coincidem
 export = Exportar
 export-overwrite-confirm = Este arquivo já existe. Sobrescrevê-lo com o novo backup?
-restore = Restaurar
 exporting = Criptografando o backup… isso leva alguns segundos
-restoring = Descriptografando o backup… isso leva alguns segundos
+restoring = Descriptografando o arquivo… isso leva alguns segundos
 restore-mode = Modo
 restore-merge = Mesclar
 restore-merge-hint = Adiciona o que é novo; os sites e workspaces que você tem continuam.
@@ -588,8 +594,8 @@ restore-replace-hint = Tudo passa a ser o do backup: sites, workspaces e senhas 
 restore-replace-confirm = Substituir todos os sites, workspaces e senhas salvas pelos do backup?
 replace = Substituir
 export-failed = O backup não foi gravado
-restore-failed = Nada foi restaurado
-backup-secret-errors = Senhas não restauradas
+restore-failed = Nada foi importado
+backup-secret-errors = Senhas não salvas no keyring
 backup-missing-secrets = Salvos sem a senha (ausente do keyring)
 backup-skipped-unreadable = Não exportadas (entradas ilegíveis)
 backup-skipped-sites = Sites que já existem (mantidos)
@@ -602,7 +608,6 @@ export-title-all = Exportar tudo ({ $sites }, { $workspaces })
 export-password-hint = Guarde esta senha: sem ela o arquivo não pode ser aberto.
 export-partial-note = Este arquivo terá só uma parte dos seus sites. Restaure com Mesclar; o hoprs 1.5.0 e anteriores não conseguem abri-lo.
 pick-export = Salvar o backup do hoprs
-pick-restore = Escolher um backup do hoprs
 # "Exported 12 sites, 3 workspaces and 9 passwords."
 export-done = Exportados { $sites }, { $workspaces } e { $secrets }.
 drive-name-required = Informe um nome para o arquivo
@@ -639,8 +644,8 @@ password-count =
     [one] { $count } senha
    *[other] { $count } senhas
     }
-# "Restored 2 sites, 1 workspace and 2 passwords."
-restore-done = Restaurados { $sites }, { $workspaces } e { $secrets }.
+# "Imported 2 sites, 1 workspace and 2 passwords."
+restore-done = Importados { $sites }, { $workspaces } e { $secrets }.
 
 ## Remote editing
 # The Edit action (remote pane).

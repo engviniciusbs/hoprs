@@ -19,7 +19,7 @@ use crate::ui::widgets;
 
 pub const WIDTH: f32 = 256.0;
 pub const SEARCH_HEIGHT: f32 = 32.0;
-/// The footer row ("Import from FileZilla", settings) with the rule above it: the update
+/// The footer row ("Import sites…", settings) with the rule above it: the update
 /// card floats this far above the window's bottom edge.
 pub const FOOTER_HEIGHT: f32 = FOOTER_ROW + theme::HAIRLINE;
 /// The footer row's height: an icon button and 4 px above and below.
@@ -61,7 +61,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let footer = row![
         widgets::tool_button(
             Icon::DownloadSimple,
-            strings::import_filezilla(),
+            strings::import_sites(),
             None,
             true,
             Some(Message::OpenImport),

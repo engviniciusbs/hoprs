@@ -15,8 +15,9 @@ use secrecy::SecretString;
 
 use crate::agent::AgentEvent;
 use crate::backend::{
-    AuthMethod, BrokerEvent, ConnectResult, ControlOp, KnownHostEntry, ProfileSnapshot,
-    PromptAnswer, PromptId, SessionId, ShellId, Side, TransferSnapshot, WorkspaceTabs,
+    AuthMethod, BrokerEvent, ConnectResult, ControlOp, ImportSource, KnownHostEntry,
+    ProfileSnapshot, PromptAnswer, PromptId, SessionId, ShellId, Side, TransferSnapshot,
+    WorkspaceTabs,
 };
 use crate::settings::{Settings, SettingsLoad};
 use crate::ui::sidebar;
@@ -51,7 +52,7 @@ pub enum Load {
 pub enum Form {
     Site(SiteForm),
     Workspace(WorkspaceForm),
-    /// "Import from FileZilla" ([`App::import`] holds its state, which outlives the view
+    /// "Import sites" ([`App::import`] holds its state, which outlives the view
     /// while an import runs).
     Import,
     /// The export screen ([`App::export`] holds its state, which outlives the view while
@@ -60,15 +61,6 @@ pub enum Form {
     /// The question about unsent remote edits before the window or a workspace closes
     /// ([`App::center_ask`]).
     QuitEdits,
-}
-
-/// What a system file dialog is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PickTarget {
-    /// The `sitemanager.xml` to import (open).
-    Sitemanager,
-    /// The backup to restore (open).
-    RestoreBackup,
 }
 
 pub mod actions;
@@ -219,7 +211,7 @@ pub struct App {
     pub open_workspace: Option<WorkspaceId>,
     /// The window asked to close: the backend is shutting down.
     pub closing: bool,
-    /// FileZilla's usual `sitemanager.xml`, where the import starts.
+    /// FileZilla's usual `sitemanager.xml`: the import offers it when it is there.
     pub filezilla_default: Option<PathBuf>,
     pub import: import::ImportFlow,
     /// The settings in force (the engine and the sessions follow them).
@@ -232,7 +224,6 @@ pub struct App {
     settings_saving: bool,
     /// The settings changed while a save ran: saved again when it ends.
     settings_dirty: bool,
-    pub backup: settings::Backup,
     /// The export screen, while it is shown or an export runs ([`export`]).
     pub export: Option<export::ExportFlow>,
     /// Where the export screen's File field starts: Documents, else home.
@@ -473,9 +464,19 @@ pub enum Message {
     CloseRequested(iced::window::Id),
     /// The backend is shut down (or ran out of time): the window may close.
     ShutdownDone(iced::window::Id),
-    /// The sidebar's "Import from FileZilla".
+    /// "Import sites…" (the sidebar, the palette, Settings): the import screen.
     OpenImport,
     Import(import::ImportMsg),
+    /// The look for FileZilla's `sitemanager.xml` in its usual place: the path if it is
+    /// a file there.
+    FilezillaFound(Option<PathBuf>),
+    /// What the file at `path` is, by its content (or why it could not be read).
+    ImportIdentified {
+        path: PathBuf,
+        result: Result<ImportSource, Error>,
+    },
+    /// The import's file dialog closed: the path chosen, `None` if cancelled.
+    ImportFilePicked(Option<PathBuf>),
     /// The import finished: its report, or why the file could not be read.
     Imported(Result<ImportReport, Error>),
     SitemanagerDeleted(Result<(), Error>),
@@ -493,12 +494,8 @@ pub enum Message {
     /// Why the persistent queue could not be opened at start, if it could not.
     QueueStatus(Option<Error>),
     SettingsSaved(Result<(), Error>),
+    /// The import of a hoprs file finished.
     BackupRestored(Result<BackupImportReport, Error>),
-    /// A system file dialog closed: the path chosen, `None` if cancelled.
-    FilePicked {
-        target: PickTarget,
-        path: Option<PathBuf>,
-    },
     /// A frame of the indeterminate progress bar.
     BusyTick,
     /// The window was resized to this size (logical pixels).
@@ -745,8 +742,14 @@ pub enum Effect {
     /// Checks whether the typed export file exists; back as
     /// [`ExportMsg::TargetChecked`].
     CheckExportTarget(PathBuf),
-    /// Opens the system file dialog; back as [`Message::FilePicked`].
-    PickFile(PickTarget),
+    /// Looks whether FileZilla's `sitemanager.xml` is a file at this path; back as
+    /// [`Message::FilezillaFound`].
+    FindFilezilla(PathBuf),
+    /// Reads the start of the file to tell what it is; back as
+    /// [`Message::ImportIdentified`].
+    IdentifyImport(PathBuf),
+    /// The import's open dialog; back as [`Message::ImportFilePicked`].
+    PickImportFile,
     /// The save dialog for an export, proposing `name`; back as [`ExportMsg::Picked`].
     PickExportFile {
         name: String,
@@ -803,7 +806,7 @@ pub enum Effect {
     /// Opens a Google page in the browser (the authorisation URL, which holds the `state`,
     /// or the uploaded file's); back as [`ExportMsg::PageOpened`].
     OpenDrivePage(Redacted<String>),
-    /// Restores a backup; back as [`Message::BackupRestored`]. The only holder of the
+    /// Imports a hoprs file; back as [`Message::BackupRestored`]. The only holder of the
     /// password once emitted.
     RestoreBackup {
         path: PathBuf,
@@ -937,13 +940,12 @@ impl App {
             open_workspace: None,
             closing: false,
             filezilla_default: hoprs_import::default_sitemanager_path(),
-            import: import::ImportFlow::new(None),
+            import: import::ImportFlow::new(),
             settings: Settings::default(),
             settings_load_error: None,
             settings_save_error: None,
             settings_saving: false,
             settings_dirty: false,
-            backup: settings::Backup::default(),
             export: None,
             export_dir: dirs::document_dir().or_else(dirs::home_dir),
             drive_available: crate::drive::client_configured(),
@@ -1108,10 +1110,11 @@ impl App {
         {
             settings.active = true;
         }
-        // Typed backup passwords never outlive the settings page, however it was left.
+        // A typed import password never outlives the import screen, however it was left.
+        self.forget_import_password();
+        // Typed settings fields go with the settings page: the next visit starts from
+        // what is saved.
         if !self.settings_shown() {
-            self.backup.forget_passwords();
-            // The same for the typed fields: the next visit starts from what is saved.
             self.compare_ignore_input = None;
             self.editor_input = None;
         }
@@ -1290,6 +1293,11 @@ impl App {
             Message::ShutdownDone(window) => return vec![Effect::ExitWindow(window)],
             Message::OpenImport => return self.open_import(),
             Message::Import(msg) => return self.import_msg(msg),
+            Message::FilezillaFound(path) => self.filezilla_found(path),
+            Message::ImportIdentified { path, result } => {
+                return self.import_identified(&path, result);
+            }
+            Message::ImportFilePicked(path) => self.import_file_picked(path),
             Message::Imported(result) => return self.imported(result),
             Message::SitemanagerDeleted(result) => self.sitemanager_deleted(result),
             Message::OpenSettings => return self.open_settings(),
@@ -1305,7 +1313,6 @@ impl App {
             Message::QueueStatus(None) => {}
             Message::SettingsSaved(result) => return self.settings_saved(result),
             Message::BackupRestored(result) => return self.backup_restored(result),
-            Message::FilePicked { target, path } => self.file_picked(target, path),
             Message::BusyTick => self.busy_phase = self.busy_phase.wrapping_add(1),
             Message::Terminal { tab, msg } => return self.terminal_msg(tab, msg),
             Message::TerminalResized { tab, cols, rows } => {

@@ -305,7 +305,6 @@ pub trait BackendApi: Send + Sync {
     /// What the file at `path` is, by its content and never its name: a hoprs backup
     /// (with its scope) or FileZilla's `sitemanager.xml`. Reads the first bytes only.
     /// Anything else is `import-unknown-file`; a file that cannot be read is an `Err`.
-    #[cfg_attr(not(test), allow(dead_code))] // until the Import sites screen uses it (Plan 18, Task 2)
     async fn identify_import(&self, path: PathBuf) -> Result<ImportSource>;
     /// Restores a backup made by [`export_backup`](Self::export_backup).
     async fn restore_backup(
@@ -394,7 +393,6 @@ fn not_connected() -> Error {
 }
 
 /// What a file chosen on the Import sites screen turned out to be.
-#[cfg_attr(not(test), allow(dead_code))] // until the Import sites screen uses it (Plan 18, Task 2)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImportSource {
     /// A hoprs backup, full or partial.
@@ -404,11 +402,9 @@ pub enum ImportSource {
 }
 
 /// How much of a file is read to tell XML from anything else.
-#[cfg_attr(not(test), allow(dead_code))] // until the Import sites screen uses it (Plan 18, Task 2)
 const SNIFF_BYTES: u64 = 4096;
 
 /// Reads `path` and decides what it is: the hoprs magic first, then a leading `<`.
-#[cfg_attr(not(test), allow(dead_code))] // until the Import sites screen uses it (Plan 18, Task 2)
 fn identify_file(path: &Path) -> Result<ImportSource> {
     use std::io::Read;
     if let Some(scope) = hoprs_vault::backup_scope(path)? {

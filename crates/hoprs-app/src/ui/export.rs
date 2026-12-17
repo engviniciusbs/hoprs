@@ -352,7 +352,7 @@ fn outlined_button(label: &str, on_press: Option<Message>) -> Element<'_, Messag
     )
 }
 
-/// One choice of the Destination control, as the restore panel's Merge / Replace.
+/// One choice of the Destination control, as the import screen's Merge / Replace.
 fn destination(
     label: &str,
     current: Destination,

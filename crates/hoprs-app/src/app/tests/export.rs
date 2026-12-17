@@ -8,10 +8,38 @@ use hoprs_vault::{ExportReport, ExportScope};
 
 use super::*;
 use crate::app::export::{ExportFlow, ExportMsg, ExportTitle};
-use crate::app::settings::{BackupMsg, BackupState, SettingsMsg};
+use crate::app::import::{BackupImport, ImportMsg, ImportStep};
+use crate::app::settings::BackupState;
+use crate::backend::ImportSource;
+use hoprs_vault::{BackupScope, ImportMode};
 
 fn export(app: &mut App, msg: ExportMsg) -> Vec<Effect> {
     app.update(Message::Export(msg))
+}
+
+fn import(app: &mut App, msg: ImportMsg) -> Vec<Effect> {
+    app.update(Message::Import(msg))
+}
+
+/// The import screen at a full hoprs backup, its password typed: the next `Submit` would
+/// start the import.
+fn import_ready(app: &mut App) {
+    app.update(Message::OpenImport);
+    import(app, ImportMsg::Path("/b.hoprs".into()));
+    import(app, ImportMsg::Next);
+    app.update(Message::ImportIdentified {
+        path: PathBuf::from("/b.hoprs"),
+        result: Ok(ImportSource::Backup(BackupScope::Full)),
+    });
+    assert_eq!(app.import.step, ImportStep::Backup);
+    import(app, ImportMsg::Password(Password("pw".into())));
+}
+
+fn confirm_replace(app: &App) -> bool {
+    app.import
+        .backup
+        .as_ref()
+        .is_some_and(|backup| backup.confirm_replace)
 }
 
 fn day() -> NaiveDate {
@@ -409,39 +437,33 @@ async fn one_export_at_a_time_and_not_during_a_restore() {
     assert!(!f.app.export_ready());
     assert!(export(&mut f.app, ExportMsg::Submit).is_empty());
 
-    // A restore does not start while the export runs.
-    f.app.update(Message::OpenSettings);
-    let restore = |app: &mut App, msg| app.update(Message::Settings(SettingsMsg::Backup(msg)));
-    restore(&mut f.app, BackupMsg::OpenRestore);
-    restore(&mut f.app, BackupMsg::RestorePath("/b.hoprs".into()));
-    restore(
-        &mut f.app,
-        BackupMsg::RestorePassword(Password("pw".into())),
-    );
-    let effects = restore(&mut f.app, BackupMsg::Restore);
+    // A hoprs import does not start while the export runs.
+    import_ready(&mut f.app);
+    let effects = import(&mut f.app, ImportMsg::Submit);
     assert!(
         !effects
             .iter()
             .any(|e| matches!(e, Effect::RestoreBackup { .. })),
         "{effects:?}"
     );
-    assert_eq!(f.app.backup.restore, BackupState::Idle);
+    assert_eq!(f.app.import.step, ImportStep::Backup);
+    assert!(!f.app.restore_running());
+    let _ = crate::ui::import::view(&f.app);
     // Replace asks nothing while the export runs: a confirmed Replace could not start.
-    restore(
-        &mut f.app,
-        BackupMsg::RestoreMode(hoprs_vault::ImportMode::Replace),
-    );
-    let effects = restore(&mut f.app, BackupMsg::Restore);
+    import(&mut f.app, ImportMsg::Mode(ImportMode::Replace));
+    let effects = import(&mut f.app, ImportMsg::Submit);
     assert!(effects.is_empty(), "{effects:?}");
-    assert!(!f.app.backup.confirm_replace);
-    assert_eq!(f.app.backup.restore, BackupState::Idle);
+    assert!(!confirm_replace(&f.app));
+    assert_eq!(f.app.import.step, ImportStep::Backup);
 
-    // An export does not start while a restore runs.
+    // An export does not start while a hoprs import runs.
     let mut f = fixture().await;
     let scope = ExportScope::Site(f.a.id.clone());
     ready_to_start(&mut f, scope, "pw");
     assert!(f.app.export_ready());
-    f.app.backup.restore = BackupState::Running;
+    f.app.import.backup = Some(BackupImport::new(BackupScope::Full));
+    f.app.import.step = ImportStep::Running;
+    assert!(f.app.restore_running());
     assert!(!f.app.export_ready());
     assert!(export(&mut f.app, ExportMsg::Submit).is_empty());
     assert_eq!(flow(&f.app).state, BackupState::Idle);
@@ -1326,15 +1348,8 @@ async fn one_export_at_a_time_for_drive_too() {
         assert_eq!(flow(&f.app).destination, Destination::Drive);
         assert_ne!(flow(&f.app).drive_name, "other");
 
-        f.app.update(Message::OpenSettings);
-        let restore = |app: &mut App, msg| app.update(Message::Settings(SettingsMsg::Backup(msg)));
-        restore(&mut f.app, BackupMsg::OpenRestore);
-        restore(&mut f.app, BackupMsg::RestorePath("/b.hoprs".into()));
-        restore(
-            &mut f.app,
-            BackupMsg::RestorePassword(Password("pw".into())),
-        );
-        let effects = restore(&mut f.app, BackupMsg::Restore);
+        import_ready(&mut f.app);
+        let effects = import(&mut f.app, ImportMsg::Submit);
         assert!(
             !effects
                 .iter()

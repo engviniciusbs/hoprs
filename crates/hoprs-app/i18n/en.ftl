@@ -128,7 +128,8 @@ sidebar-collapse = Collapse
 sidebar-expand = Expand
 no-workspaces = No workspaces yet
 no-sites = No sites yet
-import-filezilla = Import from FileZilla
+import-sites = Import sites…
+palette-import = Import sites (.hoprs or FileZilla)…
 settings = Settings
 key-settings = Ctrl ,
 key-settings-macos = ⌘ ,
@@ -534,14 +535,19 @@ also-covers-one-host = Line { $line } also covers other hosts (a pattern or a li
 also-covers-other-hosts = Lines { $lines } also cover other hosts (patterns or lists of names): removing them forgets these keys for them too.
 # A connected tab whose site's host or port changed (an edit, a restore).
 
-## Import from FileZilla
-import-title = Import from FileZilla
+## Import sites (a .hoprs file or FileZilla's sitemanager.xml)
+import-title = Import sites
 import-step-file = 1  File
-import-step-folders = 2  Folders
+import-step-options = 2  Options
 import-step-report = 3  Report
-import-file-label = FileZilla's site manager file
-import-file-hint = Usually sitemanager.xml in FileZilla's configuration folder. Passwords go to the system keyring.
-import-path-required = Choose the sitemanager.xml file
+import-file-label = File
+import-file-hint = A .hoprs file exported from hoprs, or FileZilla's sitemanager.xml. Passwords go to the system keyring.
+import-filezilla-found = FileZilla found on this computer
+import-filezilla-use = Use
+import-checking = Reading the file…
+import-password-hint = The password typed when the file was exported.
+import-partial-note = This file holds one site or one workspace. What is new is added; the sites and workspaces you have stay.
+import-action = Import
 choose-file = Choose…
 next = Next
 back = Back
@@ -563,8 +569,9 @@ delete-sitemanager-confirm = Delete FileZilla's sitemanager.xml? FileZilla will 
 deleting-sitemanager = Deleting…
 sitemanager-deleted = sitemanager.xml deleted
 done = Done
-pick-sitemanager = Choose FileZilla's sitemanager.xml
-pick-filter-xml = XML files
+pick-import = Choose a .hoprs file or FileZilla's sitemanager.xml
+pick-filter-import = hoprs and FileZilla files
+pick-filter-all = All files
 
 ## Settings
 settings-general = General
@@ -573,7 +580,7 @@ settings-transfers-description = How many files move at once, what happens to ex
 settings-compare-description = When folders are compared, and the names left out.
 settings-editing-description = The editor that opens remote files.
 settings-terminal-description = How terminal tabs look and how much they remember.
-settings-backup-description = Save your sites, workspaces and passwords to a file, or restore them.
+settings-backup-description = Save your sites, workspaces and passwords to a file, or import them from one.
 settings-agents-description = Let coding agents work on the sites you allow.
 agents-allow = Allow agents to connect to hoprs
 agents-allow-hint = While this is on, a program running as you on this computer can reach hoprs. Each site still needs its own level, set in the site's form.
@@ -614,7 +621,7 @@ increase = +
 backup = Backup
 backup-hint = One encrypted file with every site, workspace and saved password. Keep the password: without it the backup can't be opened.
 export-backup = Export backup…
-restore-backup = Restore backup…
+import-backup = Import backup…
 backup-file = File
 backup-password = Password
 backup-password-confirm = Password again
@@ -623,9 +630,8 @@ backup-password-required = Enter a password
 backup-passwords-differ = The passwords don't match
 export = Export
 export-overwrite-confirm = This file already exists. Overwrite it with the new backup?
-restore = Restore
 exporting = Encrypting the backup… this takes a few seconds
-restoring = Decrypting the backup… this takes a few seconds
+restoring = Decrypting the file… this takes a few seconds
 restore-mode = Mode
 restore-merge = Merge
 restore-merge-hint = Adds what is new; sites and workspaces you have stay.
@@ -634,8 +640,8 @@ restore-replace-hint = Everything becomes the backup: sites, workspaces and pass
 restore-replace-confirm = Replace every site, workspace and saved password with the backup's?
 replace = Replace
 export-failed = The backup was not written
-restore-failed = Nothing was restored
-backup-secret-errors = Passwords not restored
+restore-failed = Nothing was imported
+backup-secret-errors = Passwords not saved in the keyring
 backup-missing-secrets = Saved without their password (not in the keyring)
 backup-skipped-unreadable = Not exported (unreadable entries)
 backup-skipped-sites = Sites already here (kept)
@@ -650,7 +656,6 @@ export-title-all = Export everything ({ $sites }, { $workspaces })
 export-password-hint = Keep this password: without it the file can't be opened.
 export-partial-note = This file will hold only part of your sites. Restore it with Merge; hoprs 1.5.0 and older cannot open it.
 pick-export = Save the hoprs backup
-pick-restore = Choose a hoprs backup
 # "Exported 12 sites, 3 workspaces and 9 passwords."
 export-done = Exported { $sites }, { $workspaces } and { $secrets }.
 drive-name-required = Enter a name for the file
@@ -685,8 +690,8 @@ password-count =
     [one] { $count } password
    *[other] { $count } passwords
     }
-# "Restored 2 sites, 1 workspace and 2 passwords."
-restore-done = Restored { $sites }, { $workspaces } and { $secrets }.
+# "Imported 2 sites, 1 workspace and 2 passwords."
+restore-done = Imported { $sites }, { $workspaces } and { $secrets }.
 
 ## Remote editing
 # The Edit action (remote pane).

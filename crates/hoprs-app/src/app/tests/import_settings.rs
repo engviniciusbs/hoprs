@@ -1,17 +1,19 @@
-//! Task 11: "Import from FileZilla" (three steps in the center, no modal), the encrypted
-//! backup's restore and the settings page (the export screen: `tests/export.rs`).
+//! Task 11, then Plan 18: "Import sites" (three steps in the center, no modal) for
+//! FileZilla's `sitemanager.xml` and hoprs files, and the settings page (the export
+//! screen: `tests/export.rs`).
 
 use hoprs_import::{ImportReport, ImportedSite, SkippedSite};
 use hoprs_transfer::ConflictPolicy;
-use hoprs_vault::{BackupImportReport, ExportScope, ImportMode};
+use hoprs_vault::{BackupImportReport, BackupScope, ExportScope, ImportMode};
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use secrecy::SecretString;
 
 use super::*;
 use crate::app::import::{ImportMsg, ImportStep, KeepSource, SourceDelete};
-use crate::app::settings::{BackupMsg, BackupPanel, BackupState, SettingsMsg};
+use crate::app::settings::SettingsMsg;
+use crate::backend::ImportSource;
 use crate::backend::fake::BackupCall;
 use crate::settings::{Settings, SettingsLoad};
 use crate::ui::import as import_view;
@@ -24,8 +26,45 @@ fn settings(app: &mut App, msg: SettingsMsg) -> Vec<Effect> {
     app.update(Message::Settings(msg))
 }
 
-fn backup(app: &mut App, msg: BackupMsg) -> Vec<Effect> {
-    settings(app, SettingsMsg::Backup(msg))
+/// The answer about `path`: what the file is.
+fn identified(path: &str, result: Result<ImportSource, Error>) -> Message {
+    Message::ImportIdentified {
+        path: PathBuf::from(path),
+        result,
+    }
+}
+
+/// Step 1 to step 2: `path` typed, Next, and the file found to be `source`.
+fn identify(app: &mut App, path: &str, source: ImportSource) {
+    import(app, ImportMsg::Path(path.into()));
+    let effects = import(app, ImportMsg::Next);
+    assert!(
+        matches!(&effects[..], [Effect::IdentifyImport(p)] if p == &PathBuf::from(path.trim())),
+        "{effects:?}"
+    );
+    assert_eq!(app.import.step, ImportStep::Checking);
+    app.update(identified(path.trim(), Ok(source)));
+}
+
+/// A hoprs file of `scope` at step 2, on a shown import screen.
+fn at_backup(app: &mut App, path: &str, scope: BackupScope) {
+    identify(app, path, ImportSource::Backup(scope));
+    assert_eq!(app.import.step, ImportStep::Backup);
+}
+
+/// The typed password of the hoprs file at step 2 (empty if there is none).
+fn typed_password(app: &App) -> &str {
+    app.import
+        .backup
+        .as_ref()
+        .map_or("", |backup| backup.password.0.as_str())
+}
+
+fn confirm_replace(app: &App) -> bool {
+    app.import
+        .backup
+        .as_ref()
+        .is_some_and(|backup| backup.confirm_replace)
 }
 
 fn report() -> ImportReport {
@@ -66,8 +105,7 @@ fn saved_report() -> ImportReport {
 fn at_report(path: &str, report: ImportReport) -> App {
     let mut app = App::new();
     app.update(Message::OpenImport);
-    import(&mut app, ImportMsg::Path(path.into()));
-    import(&mut app, ImportMsg::Next);
+    identify(&mut app, path, ImportSource::Filezilla);
     import(
         &mut app,
         ImportMsg::Start {
@@ -82,7 +120,7 @@ fn at_report(path: &str, report: ImportReport) -> App {
 #[test]
 fn import_flow_steps() {
     let mut app = App::new();
-    app.filezilla_default = Some(PathBuf::from("/home/me/.config/filezilla/sitemanager.xml"));
+    app.filezilla_default = None;
     assert!(app.update(Message::OpenImport).is_empty());
     assert!(
         matches!(app.form, Some(Form::Import)),
@@ -90,42 +128,52 @@ fn import_flow_steps() {
     );
     assert!(!app.dialogs.is_open());
 
-    // Step 1: the file, FileZilla's default path to start with.
+    // Step 1: the file, empty to start with (FileZilla's file is offered, not filled in).
     assert_eq!(app.import.step, ImportStep::File);
-    assert_eq!(
-        app.import.path,
-        "/home/me/.config/filezilla/sitemanager.xml"
-    );
+    assert_eq!(app.import.path, "");
     // An empty path is refused inline.
     import(&mut app, ImportMsg::Path("  ".into()));
     assert!(import(&mut app, ImportMsg::Next).is_empty());
     assert_eq!(app.import.step, ImportStep::File);
-    assert_eq!(app.import.path_error, Some(strings::import_path_required()));
+    assert_eq!(app.import.path_error, Some(strings::backup_path_required()));
     // "Choose…" opens the system file dialog; its answer fills the path.
     let effects = import(&mut app, ImportMsg::Choose);
-    assert!(matches!(
-        effects[..],
-        [Effect::PickFile(PickTarget::Sitemanager)]
-    ));
-    app.update(Message::FilePicked {
-        target: PickTarget::Sitemanager,
-        path: Some(PathBuf::from("/tmp/x/sitemanager.xml")),
-    });
+    assert!(matches!(effects[..], [Effect::PickImportFile]));
+    app.update(Message::ImportFilePicked(Some(PathBuf::from(
+        "/tmp/x/sitemanager.xml",
+    ))));
     assert_eq!(app.import.path, "/tmp/x/sitemanager.xml");
     assert_eq!(app.import.path_error, None);
     // A cancelled dialog changes nothing.
-    app.update(Message::FilePicked {
-        target: PickTarget::Sitemanager,
-        path: None,
-    });
+    app.update(Message::ImportFilePicked(None));
     assert_eq!(app.import.path, "/tmp/x/sitemanager.xml");
 
-    // Step 2: the folders question; Back returns to the file.
+    // Next reads the start of the file, off the UI thread.
+    let effects = import(&mut app, ImportMsg::Next);
+    match &effects[..] {
+        [Effect::IdentifyImport(path)] => {
+            assert_eq!(path, &PathBuf::from("/tmp/x/sitemanager.xml"));
+        }
+        other => panic!("expected one IdentifyImport, got {other:?}"),
+    }
+    assert_eq!(app.import.step, ImportStep::Checking);
+    // A dialog answer now does not count, nor a second Next or Choose.
+    app.update(Message::ImportFilePicked(Some(PathBuf::from("/other.xml"))));
+    assert_eq!(app.import.path, "/tmp/x/sitemanager.xml");
     assert!(import(&mut app, ImportMsg::Next).is_empty());
+    assert!(import(&mut app, ImportMsg::Choose).is_empty());
+
+    // Step 2: the folders question; Back returns to the file.
+    app.update(identified(
+        "/tmp/x/sitemanager.xml",
+        Ok(ImportSource::Filezilla),
+    ));
     assert_eq!(app.import.step, ImportStep::Folders);
+    assert!(app.import.backup.is_none());
     import(&mut app, ImportMsg::Back);
     assert_eq!(app.import.step, ImportStep::File);
-    import(&mut app, ImportMsg::Next);
+    identify(&mut app, "/tmp/x/sitemanager.xml", ImportSource::Filezilla);
+    assert_eq!(app.import.step, ImportStep::Folders);
 
     // The answer starts the import, off the UI thread.
     let effects = import(
@@ -145,6 +193,10 @@ fn import_flow_steps() {
     }
     assert_eq!(app.import.step, ImportStep::Running);
     assert!(app.busy(), "the progress indicator runs");
+    assert!(
+        !app.restore_running(),
+        "FileZilla's import leaves the vault alone"
+    );
     // A second start while it runs does nothing.
     assert!(
         import(
@@ -167,8 +219,7 @@ fn import_flow_steps() {
     // A file that can't be read or parsed: back to step 1 with the error inline.
     let mut app = App::new();
     app.update(Message::OpenImport);
-    import(&mut app, ImportMsg::Path("/nope.xml".into()));
-    import(&mut app, ImportMsg::Next);
+    identify(&mut app, "/nope.xml", ImportSource::Filezilla);
     import(
         &mut app,
         ImportMsg::Start {
@@ -180,6 +231,9 @@ fn import_flow_steps() {
     assert_eq!(app.import.step, ImportStep::File);
     assert_eq!(app.import.error, Some(error));
     assert_eq!(app.import.path, "/nope.xml");
+    // The next Next clears it.
+    import(&mut app, ImportMsg::Next);
+    assert_eq!(app.import.error, None);
 
     // Done closes the flow; opening it again starts over.
     let mut app = at_report("/a.xml", report());
@@ -188,6 +242,355 @@ fn import_flow_steps() {
     app.update(Message::OpenImport);
     assert_eq!(app.import.step, ImportStep::File);
     assert_eq!(app.import.report, None);
+    assert_eq!(app.import.path, "");
+}
+
+/// The file decides step 2, by what `IdentifyImport` found: FileZilla's file asks about
+/// folders, a hoprs file its password (with its scope); a file that is neither, or can't
+/// be read, stays at step 1 with the reason.
+#[test]
+fn the_file_decides_the_next_step() {
+    let mut app = App::new();
+    app.update(Message::OpenImport);
+    identify(&mut app, "/a/sitemanager.xml", ImportSource::Filezilla);
+    assert_eq!(app.import.step, ImportStep::Folders);
+    assert!(app.import.backup.is_none());
+
+    for scope in [BackupScope::Full, BackupScope::Partial] {
+        let mut app = App::new();
+        app.update(Message::OpenImport);
+        at_backup(&mut app, " /a/sites.xml ", scope);
+        let backup = app.import.backup.as_ref().expect("a hoprs file");
+        assert_eq!(backup.scope, scope);
+        assert_eq!(backup.mode, ImportMode::Merge);
+        assert!(backup.password.0.is_empty());
+        assert!(!backup.confirm_replace);
+        assert_eq!(backup.error, None);
+        let _ = import_view::view(&app);
+    }
+
+    let mut app = App::new();
+    app.update(Message::OpenImport);
+    import(&mut app, ImportMsg::Path("/a/notes.txt".into()));
+    import(&mut app, ImportMsg::Next);
+    let error = Error::coded(
+        ErrorKind::Protocol,
+        "import-unknown-file",
+        "This is not a .hoprs file or FileZilla's sitemanager.xml",
+    );
+    assert!(
+        app.update(identified("/a/notes.txt", Err(error.clone())))
+            .is_empty()
+    );
+    assert_eq!(app.import.step, ImportStep::File);
+    assert_eq!(app.import.error, Some(error));
+    assert!(app.import.backup.is_none());
+    assert_eq!(app.import.path, "/a/notes.txt");
+    let _ = import_view::view(&app);
+}
+
+/// FileZilla's file is offered only when it is a file in its usual place; "Use" fills
+/// the path and goes on.
+#[test]
+fn filezilla_is_offered_only_when_found() {
+    let usual = PathBuf::from("/home/me/.config/filezilla/sitemanager.xml");
+    let mut app = App::new();
+    app.filezilla_default = Some(usual.clone());
+    let effects = app.update(Message::OpenImport);
+    assert!(
+        matches!(&effects[..], [Effect::FindFilezilla(p)] if p == &usual),
+        "{effects:?}"
+    );
+    assert_eq!(app.import.filezilla, None, "not offered before the answer");
+    assert!(import(&mut app, ImportMsg::UseFilezilla).is_empty());
+    // Opened again while shown: no second look.
+    assert!(app.update(Message::OpenImport).is_empty());
+
+    // Not there: nothing is offered.
+    app.update(Message::FilezillaFound(None));
+    assert_eq!(app.import.filezilla, None);
+    assert!(import(&mut app, ImportMsg::UseFilezilla).is_empty());
+    assert_eq!(app.import.step, ImportStep::File);
+    assert_eq!(app.import.path, "");
+
+    // There: "Use" fills the path and reads the file.
+    app.update(Message::FilezillaFound(Some(usual.clone())));
+    assert_eq!(app.import.filezilla, Some(usual.clone()));
+    let _ = import_view::view(&app);
+    let effects = import(&mut app, ImportMsg::UseFilezilla);
+    assert!(
+        matches!(&effects[..], [Effect::IdentifyImport(p)] if p == &usual),
+        "{effects:?}"
+    );
+    assert_eq!(app.import.path, usual.to_string_lossy());
+    assert_eq!(app.import.step, ImportStep::Checking);
+    // Only at step 1.
+    assert!(import(&mut app, ImportMsg::UseFilezilla).is_empty());
+
+    // No usual place on this system: no look at all.
+    let mut app = App::new();
+    app.filezilla_default = None;
+    assert!(app.update(Message::OpenImport).is_empty());
+    assert_eq!(app.import.filezilla, None);
+}
+
+/// The look itself: a file at the path is offered, a missing path or a folder is not.
+#[tokio::test]
+async fn find_filezilla_answers_only_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("sitemanager.xml");
+    std::fs::write(&file, "<FileZilla3/>").unwrap();
+    assert!(matches!(
+        effects::find_filezilla(file.clone()).await,
+        Message::FilezillaFound(Some(p)) if p == file
+    ));
+    assert!(matches!(
+        effects::find_filezilla(dir.path().join("missing.xml")).await,
+        Message::FilezillaFound(None)
+    ));
+    assert!(matches!(
+        effects::find_filezilla(dir.path().to_path_buf()).await,
+        Message::FilezillaFound(None)
+    ));
+}
+
+/// A partial file is only merged: Replace is never chosen nor asked about.
+#[test]
+fn a_partial_file_has_no_replace() {
+    let mut app = App::new();
+    app.update(Message::OpenImport);
+    at_backup(&mut app, "/one-site.hoprs", BackupScope::Partial);
+    import(&mut app, ImportMsg::Mode(ImportMode::Replace));
+    assert_eq!(
+        app.import.backup.as_ref().map(|b| b.mode),
+        Some(ImportMode::Merge)
+    );
+    import(&mut app, ImportMsg::Password(Password("pw".into())));
+    let effects = import(&mut app, ImportMsg::Submit);
+    match &effects[..] {
+        [
+            Effect::RestoreBackup {
+                path,
+                password,
+                mode: ImportMode::Merge,
+            },
+        ] => {
+            assert_eq!(path, &PathBuf::from("/one-site.hoprs"));
+            assert_eq!(password.expose_secret(), "pw");
+        }
+        other => panic!("expected one RestoreBackup (Merge), got {other:?}"),
+    }
+    assert!(!confirm_replace(&app), "no question asked");
+    assert!(app.restore_running());
+    // A ConfirmReplace sent anyway does nothing.
+    assert!(import(&mut app, ImportMsg::ConfirmReplace).is_empty());
+}
+
+/// Review focus: Replace chosen for a full backup, then Back and another file: the new
+/// file starts from Merge, with no question and no password.
+#[test]
+fn a_new_file_starts_from_merge() {
+    let mut app = App::new();
+    app.update(Message::OpenImport);
+    at_backup(&mut app, "/all.hoprs", BackupScope::Full);
+    import(&mut app, ImportMsg::Mode(ImportMode::Replace));
+    import(&mut app, ImportMsg::Password(Password("pw".into())));
+    assert!(import(&mut app, ImportMsg::Submit).is_empty());
+    assert!(confirm_replace(&app));
+
+    import(&mut app, ImportMsg::Back);
+    assert_eq!(app.import.step, ImportStep::File);
+    assert!(app.import.backup.is_none(), "nothing typed stays");
+    assert!(import(&mut app, ImportMsg::ConfirmReplace).is_empty());
+
+    at_backup(&mut app, "/one.hoprs", BackupScope::Partial);
+    let backup = app.import.backup.as_ref().unwrap();
+    assert_eq!(backup.mode, ImportMode::Merge);
+    assert!(!backup.confirm_replace);
+    assert!(backup.password.0.is_empty());
+
+    // The same for a full backup again.
+    import(&mut app, ImportMsg::Back);
+    at_backup(&mut app, "/all.hoprs", BackupScope::Full);
+    assert_eq!(
+        app.import.backup.as_ref().map(|b| b.mode),
+        Some(ImportMode::Merge)
+    );
+}
+
+/// Review focus: the path edited while the file is read. The answer about the old path
+/// does not move the screen; only the answer about the path shown now counts.
+#[test]
+fn a_late_answer_for_another_path_is_dropped() {
+    let mut app = App::new();
+    app.update(Message::OpenImport);
+    import(&mut app, ImportMsg::Path("/a.hoprs".into()));
+    import(&mut app, ImportMsg::Next);
+    assert_eq!(app.import.step, ImportStep::Checking);
+    // Edited while checking: back to step 1.
+    import(&mut app, ImportMsg::Path("/b.xml".into()));
+    assert_eq!(app.import.step, ImportStep::File);
+    let late = identified("/a.hoprs", Ok(ImportSource::Backup(BackupScope::Full)));
+    assert!(app.update(late.clone()).is_empty());
+    assert_eq!(app.import.step, ImportStep::File);
+    assert!(app.import.backup.is_none());
+
+    // Checking the new path: the old answer still does not count.
+    import(&mut app, ImportMsg::Next);
+    app.update(late);
+    assert_eq!(app.import.step, ImportStep::Checking);
+    let stale_error = identified("/a.hoprs", Err(Error::new(ErrorKind::NotFound, "gone")));
+    app.update(stale_error);
+    assert_eq!(app.import.step, ImportStep::Checking);
+    assert_eq!(app.import.error, None);
+    app.update(identified("/b.xml", Ok(ImportSource::Filezilla)));
+    assert_eq!(app.import.step, ImportStep::Folders);
+
+    // An answer that arrives past step 1 does not move it either.
+    app.update(identified(
+        "/b.xml",
+        Ok(ImportSource::Backup(BackupScope::Full)),
+    ));
+    assert_eq!(app.import.step, ImportStep::Folders);
+    assert!(app.import.backup.is_none());
+
+    // A flow started again (screen left during the check) drops the old answer.
+    let mut app = App::new();
+    app.update(Message::OpenImport);
+    import(&mut app, ImportMsg::Path("/a.hoprs".into()));
+    import(&mut app, ImportMsg::Next);
+    app.update(Message::NewSite);
+    app.update(Message::OpenImport);
+    assert_eq!(app.import.step, ImportStep::File);
+    app.update(identified(
+        "/a.hoprs",
+        Ok(ImportSource::Backup(BackupScope::Full)),
+    ));
+    assert_eq!(app.import.step, ImportStep::File);
+}
+
+/// Review focus: the screen left while a hoprs import runs; it fails. The failure is
+/// there on return (not a fresh flow), as Settings kept a restore's outcome before. The
+/// same for a success and for FileZilla's import; once seen, the next opening starts
+/// over.
+#[test]
+fn a_result_that_landed_unseen_is_shown_on_return() {
+    let error = Error::new(ErrorKind::Protocol, "Wrong password or damaged backup");
+    let mut app = App::new();
+    app.update(Message::OpenImport);
+    at_backup(&mut app, "/b.hoprs", BackupScope::Full);
+    import(&mut app, ImportMsg::Password(Password("pw".into())));
+    import(&mut app, ImportMsg::Submit);
+    assert!(app.restore_running());
+    app.update(Message::OpenSettings);
+    assert!(app.form.is_none());
+    assert!(app.restore_running(), "the import goes on");
+    app.update(Message::BackupRestored(Err(error.clone())));
+    assert!(app.import.unseen);
+    assert!(!app.busy());
+
+    app.update(Message::OpenImport);
+    assert!(matches!(app.form, Some(Form::Import)));
+    assert!(!app.import.unseen);
+    assert_eq!(app.import.step, ImportStep::Backup);
+    let backup = app.import.backup.as_ref().unwrap();
+    assert_eq!(backup.error, Some(error));
+    assert!(backup.password.0.is_empty());
+    let _ = import_view::view(&app);
+
+    // Seen, then left: the next opening starts over.
+    import(&mut app, ImportMsg::Close);
+    app.update(Message::OpenImport);
+    assert_eq!(app.import.step, ImportStep::File);
+    assert!(app.import.backup.is_none());
+
+    // A success while away: its report on return.
+    let mut app = App::new();
+    app.update(Message::OpenImport);
+    at_backup(&mut app, "/b.hoprs", BackupScope::Partial);
+    import(&mut app, ImportMsg::Password(Password("pw".into())));
+    import(&mut app, ImportMsg::Submit);
+    import(&mut app, ImportMsg::Close);
+    let done = BackupImportReport {
+        added_sites: 1,
+        ..BackupImportReport::default()
+    };
+    let effects = app.update(Message::BackupRestored(Ok(done.clone())));
+    assert!(matches!(effects[..], [Effect::LoadProfiles(_)]));
+    assert!(app.import.unseen);
+    app.update(Message::OpenImport);
+    assert_eq!(app.import.step, ImportStep::Report);
+    assert_eq!(
+        app.import.backup.as_ref().and_then(|b| b.report.clone()),
+        Some(done)
+    );
+
+    // FileZilla's import too.
+    let mut app = App::new();
+    app.update(Message::OpenImport);
+    identify(&mut app, "/s.xml", ImportSource::Filezilla);
+    import(
+        &mut app,
+        ImportMsg::Start {
+            folders_as_workspaces: false,
+        },
+    );
+    app.update(Message::NewSite);
+    let done = report();
+    app.update(Message::Imported(Ok(done.clone())));
+    assert!(app.import.unseen);
+    app.update(Message::OpenImport);
+    assert_eq!(app.import.step, ImportStep::Report);
+    assert_eq!(app.import.report, Some(done));
+
+    // A result seen where it lands sets nothing.
+    let app = at_report("/s.xml", report());
+    assert!(!app.import.unseen);
+}
+
+/// Review focus: the file deleted (or the password wrong) between step 1 and Import: the
+/// error shows at step 2, the password is to be typed again, and Back still works.
+#[test]
+fn a_failed_backup_import_returns_to_the_password() {
+    let mut app = App::new();
+    app.update(Message::OpenImport);
+    at_backup(&mut app, "/gone.hoprs", BackupScope::Full);
+    import(&mut app, ImportMsg::Password(Password("pw".into())));
+    assert!(matches!(
+        import(&mut app, ImportMsg::Submit)[..],
+        [Effect::RestoreBackup { .. }]
+    ));
+    let error = Error::new(ErrorKind::NotFound, "No such file");
+    assert!(
+        app.update(Message::BackupRestored(Err(error.clone())))
+            .is_empty()
+    );
+    assert!(!app.import.unseen);
+    assert_eq!(app.import.step, ImportStep::Backup);
+    assert_eq!(
+        app.import.backup.as_ref().and_then(|b| b.error.clone()),
+        Some(error)
+    );
+    assert_eq!(typed_password(&app), "");
+    let _ = import_view::view(&app);
+    // Typed again, it can be submitted again (the error stays until then).
+    import(&mut app, ImportMsg::Password(Password("pw".into())));
+    assert!(matches!(
+        import(&mut app, ImportMsg::Submit)[..],
+        [Effect::RestoreBackup { .. }]
+    ));
+    assert_eq!(
+        app.import.backup.as_ref().and_then(|b| b.error.clone()),
+        None
+    );
+    app.update(Message::BackupRestored(Err(Error::new(
+        ErrorKind::NotFound,
+        "No such file",
+    ))));
+    import(&mut app, ImportMsg::Back);
+    assert_eq!(app.import.step, ImportStep::File);
+    assert_eq!(app.import.path, "/gone.hoprs");
+    assert!(app.import.backup.is_none());
 }
 
 #[test]
@@ -300,59 +703,60 @@ fn delete_source_needs_confirmation() {
     let _ = import_view::view(&app);
 }
 
-/// Review fixes: the typed restore password travels redacted in messages, is forgotten
-/// whenever the page is left (any route), and a pending "Replace" question is dropped
-/// when the restore file changes. (The export screen's own: `tests/export.rs`.)
+/// Review fixes: the typed password travels redacted in messages, is forgotten whenever
+/// the import screen is left (any route), and a pending "Replace" question goes with it.
+/// The path can't change under a pending question: it is fixed past step 1.
+/// (The export screen's own: `tests/export.rs`.)
 #[test]
 fn backup_passwords_redacted_and_forgotten() {
-    let message = Message::Settings(SettingsMsg::Backup(BackupMsg::RestorePassword(Password(
-        "hunter3".into(),
-    ))));
+    let message = Message::Import(ImportMsg::Password(Password("hunter3".into())));
     let debug = format!("{message:?}");
     assert!(!debug.contains("hunter"), "{debug}");
 
     let typed = |app: &mut App| {
-        backup(app, BackupMsg::RestorePassword(Password("r".into())));
+        import(app, ImportMsg::Password(Password("r".into())));
     };
-    let empty = |app: &App| app.backup.restore_password.0.is_empty();
-    // Left through the sidebar (another page), a site click, or a tab.
+    // Left through the sidebar (another page), Settings, a site click, or Cancel.
     let mut app = App::new();
     for leave in [
         Message::NewSite,
-        Message::OpenImport,
+        Message::OpenSettings,
         Message::NewWorkspace,
-        Message::ConnectSite(SiteId::new()),
+        Message::Import(ImportMsg::Close),
     ] {
-        app.update(Message::OpenSettings);
-        backup(&mut app, BackupMsg::OpenRestore);
+        app.update(Message::OpenImport);
+        at_backup(&mut app, "/a.hoprs", BackupScope::Full);
         typed(&mut app);
-        assert!(!empty(&app));
+        import(&mut app, ImportMsg::Mode(ImportMode::Replace));
+        import(&mut app, ImportMsg::Submit);
+        assert!(confirm_replace(&app));
+        assert_eq!(typed_password(&app), "r");
         app.update(leave.clone());
-        assert!(empty(&app), "{leave:?}");
+        assert!(!app.import_shown(), "{leave:?}");
+        assert_eq!(typed_password(&app), "", "{leave:?}");
+        assert!(!confirm_replace(&app), "{leave:?}");
     }
-    // Re-opening the panel keeps what is typed.
-    app.update(Message::OpenSettings);
-    backup(&mut app, BackupMsg::OpenRestore);
+    // Re-opening the shown screen keeps what is typed.
+    app.update(Message::OpenImport);
+    at_backup(&mut app, "/a.hoprs", BackupScope::Full);
     typed(&mut app);
-    backup(&mut app, BackupMsg::OpenRestore);
-    assert_eq!(app.backup.restore_password.0, "r");
+    app.update(Message::OpenImport);
+    assert_eq!(typed_password(&app), "r");
 
-    // A new restore file, typed or chosen, drops the pending Replace question.
-    backup(&mut app, BackupMsg::RestorePath("/a.hoprs".into()));
-    backup(&mut app, BackupMsg::RestoreMode(ImportMode::Replace));
-    backup(&mut app, BackupMsg::Restore);
-    assert!(app.backup.confirm_replace);
-    backup(&mut app, BackupMsg::RestorePath("/b.hoprs".into()));
-    assert!(!app.backup.confirm_replace);
-    assert!(backup(&mut app, BackupMsg::ConfirmReplace).is_empty());
-    backup(&mut app, BackupMsg::Restore);
-    assert!(app.backup.confirm_replace);
-    app.update(Message::FilePicked {
-        target: PickTarget::RestoreBackup,
-        path: Some(PathBuf::from("/c.hoprs")),
-    });
-    assert!(!app.backup.confirm_replace);
-    assert!(backup(&mut app, BackupMsg::ConfirmReplace).is_empty());
+    // Past step 1 the path is fixed: neither typing nor the file dialog changes the file
+    // a pending Replace question is about.
+    import(&mut app, ImportMsg::Mode(ImportMode::Replace));
+    import(&mut app, ImportMsg::Submit);
+    assert!(confirm_replace(&app));
+    import(&mut app, ImportMsg::Path("/b.hoprs".into()));
+    app.update(Message::ImportFilePicked(Some(PathBuf::from("/c.hoprs"))));
+    assert_eq!(app.import.path, "/a.hoprs");
+    assert_eq!(app.import.step, ImportStep::Backup);
+    let effects = import(&mut app, ImportMsg::ConfirmReplace);
+    assert!(
+        matches!(&effects[..], [Effect::RestoreBackup { path, .. }] if path == &PathBuf::from("/a.hoprs")),
+        "{effects:?}"
+    );
 }
 
 /// Review fix: one settings save at a time; changes made meanwhile are saved (the latest
@@ -426,20 +830,21 @@ fn keepalive_setting_applies_to_next_connections() {
 #[test]
 fn restore_replace_needs_extra_confirmation() {
     let mut app = App::new();
-    app.update(Message::OpenSettings);
-    backup(&mut app, BackupMsg::OpenRestore);
-    assert_eq!(app.backup.panel, BackupPanel::Restore);
-    backup(&mut app, BackupMsg::RestorePath("/b.backup".into()));
-    assert!(backup(&mut app, BackupMsg::Restore).is_empty());
+    app.update(Message::OpenImport);
+    at_backup(&mut app, "/b.backup", BackupScope::Full);
+    assert!(import(&mut app, ImportMsg::Submit).is_empty());
     assert_eq!(
-        app.backup.field_error,
+        app.import.backup.as_ref().and_then(|b| b.field_error),
         Some(strings::backup_password_required())
     );
-    backup(&mut app, BackupMsg::RestorePassword(Password("pw".into())));
+    import(&mut app, ImportMsg::Password(Password("pw".into())));
 
-    // Merge (the default) restores at once.
-    assert_eq!(app.backup.restore_mode, ImportMode::Merge);
-    let effects = backup(&mut app, BackupMsg::Restore);
+    // Merge (the default) imports at once.
+    assert_eq!(
+        app.import.backup.as_ref().map(|b| b.mode),
+        Some(ImportMode::Merge)
+    );
+    let effects = import(&mut app, ImportMsg::Submit);
     assert!(matches!(
         effects[..],
         [Effect::RestoreBackup {
@@ -447,31 +852,48 @@ fn restore_replace_needs_extra_confirmation() {
             ..
         }]
     ));
-    assert!(app.backup.restore_password.0.is_empty());
+    assert_eq!(typed_password(&app), "");
+    assert_eq!(app.import.backup.as_ref().and_then(|b| b.field_error), None);
+    assert!(app.busy(), "the progress indicator runs");
     let done = BackupImportReport {
         added_sites: 2,
         secret_errors: vec!["Prod: keyring locked".into()],
         ..BackupImportReport::default()
     };
-    // The restored profiles reach the sidebar.
+    // The imported profiles reach the sidebar.
     let effects = app.update(Message::BackupRestored(Ok(done.clone())));
     assert!(matches!(effects[..], [Effect::LoadProfiles(_)]));
-    assert_eq!(app.backup.restore, BackupState::Done(done));
+    assert_eq!(app.import.step, ImportStep::Report);
+    assert_eq!(
+        app.import.backup.as_ref().and_then(|b| b.report.clone()),
+        Some(done)
+    );
+    assert!(!app.busy());
+    let _ = import_view::view(&app);
+    // A late second answer changes nothing.
+    assert!(
+        app.update(Message::BackupRestored(Ok(BackupImportReport::default())))
+            .is_empty()
+    );
 
     // Replace: the first click only asks.
-    backup(&mut app, BackupMsg::RestoreMode(ImportMode::Replace));
-    backup(&mut app, BackupMsg::RestorePassword(Password("pw2".into())));
-    assert!(backup(&mut app, BackupMsg::Restore).is_empty());
-    assert!(app.backup.confirm_replace);
-    assert_eq!(app.backup.restore_password.0, "pw2", "kept until confirmed");
+    import(&mut app, ImportMsg::Close);
+    app.update(Message::OpenImport);
+    at_backup(&mut app, "/b.backup", BackupScope::Full);
+    import(&mut app, ImportMsg::Mode(ImportMode::Replace));
+    import(&mut app, ImportMsg::Password(Password("pw2".into())));
+    assert!(import(&mut app, ImportMsg::Submit).is_empty());
+    assert!(confirm_replace(&app));
+    assert_eq!(typed_password(&app), "pw2", "kept until confirmed");
+    let _ = import_view::view(&app);
     // Backing out keeps the vault as it is.
-    assert!(backup(&mut app, BackupMsg::CancelReplace).is_empty());
-    assert!(!app.backup.confirm_replace);
+    assert!(import(&mut app, ImportMsg::CancelReplace).is_empty());
+    assert!(!confirm_replace(&app));
     // Confirming without being asked does nothing.
-    assert!(backup(&mut app, BackupMsg::ConfirmReplace).is_empty());
+    assert!(import(&mut app, ImportMsg::ConfirmReplace).is_empty());
 
-    backup(&mut app, BackupMsg::Restore);
-    let effects = backup(&mut app, BackupMsg::ConfirmReplace);
+    import(&mut app, ImportMsg::Submit);
+    let effects = import(&mut app, ImportMsg::ConfirmReplace);
     match &effects[..] {
         [
             Effect::RestoreBackup {
@@ -486,9 +908,10 @@ fn restore_replace_needs_extra_confirmation() {
         other => panic!("expected one RestoreBackup, got {other:?}"),
     }
     assert!(!format!("{effects:?}").contains("pw2"));
-    assert!(app.backup.restore_password.0.is_empty());
-    assert!(!app.backup.confirm_replace);
-    assert_eq!(app.backup.restore, BackupState::Running);
+    assert_eq!(typed_password(&app), "");
+    assert!(!confirm_replace(&app));
+    assert_eq!(app.import.step, ImportStep::Running);
+    assert!(app.restore_running());
 
     // A wrong password comes back inline; nothing reloads.
     let error = Error::new(ErrorKind::Protocol, "Wrong password or damaged backup");
@@ -496,14 +919,18 @@ fn restore_replace_needs_extra_confirmation() {
         app.update(Message::BackupRestored(Err(error.clone())))
             .is_empty()
     );
-    assert_eq!(app.backup.restore, BackupState::Failed(error));
+    assert_eq!(app.import.step, ImportStep::Backup);
+    assert_eq!(
+        app.import.backup.as_ref().and_then(|b| b.error.clone()),
+        Some(error)
+    );
 
     // Switching back to Merge drops a pending Replace question.
-    backup(&mut app, BackupMsg::RestorePassword(Password("pw3".into())));
-    backup(&mut app, BackupMsg::Restore);
-    assert!(app.backup.confirm_replace);
-    backup(&mut app, BackupMsg::RestoreMode(ImportMode::Merge));
-    assert!(!app.backup.confirm_replace);
+    import(&mut app, ImportMsg::Password(Password("pw3".into())));
+    import(&mut app, ImportMsg::Submit);
+    assert!(confirm_replace(&app));
+    import(&mut app, ImportMsg::Mode(ImportMode::Merge));
+    assert!(!confirm_replace(&app));
 }
 
 /// The settings page: changes apply to the engine and the sessions, and are saved;
@@ -610,6 +1037,12 @@ async fn effects_reach_the_backend() {
     let fake = Arc::new(FakeBackend::new().with_site(a.clone()));
     let backend: Arc<dyn BackendApi> = fake.clone();
 
+    let message = effects::identify_import(backend.clone(), PathBuf::from("/s.xml")).await;
+    assert!(matches!(
+        message,
+        Message::ImportIdentified { path, result: Ok(ImportSource::Filezilla) }
+            if path == Path::new("/s.xml")
+    ));
     let message = effects::import_filezilla(backend.clone(), PathBuf::from("/s.xml"), true).await;
     assert!(matches!(message, Message::Imported(Ok(_))));
     let message = effects::delete_sitemanager(backend.clone(), PathBuf::from("/s.xml")).await;
@@ -869,8 +1302,9 @@ fn settings_change_in_tab_is_saved() {
     ));
 }
 
-/// Typed backup passwords and fields go as soon as the settings tab is not shown (another
-/// tab selected, or the tab closed), as they did when the page was a form.
+/// Typed settings fields go as soon as the settings tab is not shown (another tab
+/// selected, or the tab closed), as they did when the page was a form. (The import
+/// password's own: `backup_passwords_redacted_and_forgotten`.)
 #[tokio::test]
 async fn typed_passwords_forgotten_when_settings_not_shown() {
     let site = site("prod", "h", "u", Protocol::Ftp);
@@ -879,14 +1313,17 @@ async fn typed_passwords_forgotten_when_settings_not_shown() {
     app.update(Message::ConnectSite(site.id.clone()));
     for leave in [Message::SelectTab(0), Message::CloseSettings] {
         app.update(Message::OpenSettings);
-        backup(&mut app, BackupMsg::OpenRestore);
-        backup(&mut app, BackupMsg::RestorePassword(Password("e".into())));
         app.compare_ignore_input = Some("a, ".into());
+        app.editor_input = Some(" ".into());
         app.update(Message::Modifiers(Mods::default()));
-        assert_eq!(app.backup.restore_password.0, "e", "kept while shown");
+        assert_eq!(
+            app.compare_ignore_input.as_deref(),
+            Some("a, "),
+            "kept while shown"
+        );
         app.update(leave.clone());
-        assert!(app.backup.restore_password.0.is_empty(), "{leave:?}");
         assert_eq!(app.compare_ignore_input, None, "{leave:?}");
+        assert_eq!(app.editor_input, None, "{leave:?}");
     }
 }
 

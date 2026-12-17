@@ -358,7 +358,7 @@ impl App {
         self.export
             .as_ref()
             .is_some_and(|flow| !flow.running() && !flow.checking && !flow.confirm_overwrite)
-            && !self.backup.restore.running()
+            && !self.restore_running()
     }
 
     pub(super) fn export_shown(&self) -> bool {
@@ -584,7 +584,7 @@ impl App {
 
     /// Sends the export with the typed password, which leaves the form.
     fn start_export(&mut self) -> Vec<Effect> {
-        let restoring = self.backup.restore.running();
+        let restoring = self.restore_running();
         let Some(flow) = self.export.as_mut() else {
             return Vec::new();
         };

@@ -413,7 +413,7 @@ impl App {
             for (item, label) in [
                 (PaletteItem::ToggleQueue, strings::palette_toggle_queue()),
                 (PaletteItem::ToggleLog, strings::palette_toggle_log()),
-                (PaletteItem::ImportFilezilla, strings::import_filezilla()),
+                (PaletteItem::ImportFilezilla, strings::palette_import()),
                 (PaletteItem::ExportAll, strings::export_everything()),
             ] {
                 out.push(Entry::action(item, label, None));

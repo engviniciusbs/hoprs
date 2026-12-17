@@ -191,7 +191,7 @@ async fn palette_lists_context_actions() {
     let entries = all(&app);
     for label in [
         strings::new_site(),
-        strings::import_filezilla(),
+        strings::palette_import(),
         strings::settings(),
         strings::palette_toggle_queue(),
         strings::palette_toggle_log(),
