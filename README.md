@@ -384,8 +384,8 @@ the File field starts as `hoprs-<name>-<date>.hoprs` in your Documents folder (o
 path of a file that exists, hoprs asks before overwriting it. In a build with Google Drive
 there is also a Destination choice, below.
 
-A file of one site or one workspace is a partial file. Open it with Merge: Replace is
-refused, because it would remove everything the file does not hold. Partial files need
+A file of one site or one workspace is a partial file. It is always merged; Replace would
+remove everything the file does not hold. Partial files need
 hoprs 1.6.0 or newer; hoprs 1.5.0 and older answer "Unsupported backup version" and change
 nothing. A file of everything restores on every version, as before.
 
@@ -409,8 +409,8 @@ You received a `.hoprs` file, or made one on another computer. To open it in hop
 5. Click "Import". The report says what came in. A wrong password returns to step 3 and
    nothing is changed.
 
-Partial files need hoprs 1.6.0 or newer. In hoprs 1.6.0 and older the same file is opened in
-Settings → Backup → "Restore backup…", which has no Import sites screen.
+hoprs 1.6.0 and older have no Import sites screen: open the file with Settings → Backup →
+"Restore backup…" (a partial file needs 1.6.0).
 
 ### Google Drive
 

@@ -7,7 +7,7 @@ them, three operating systems and a second machine.
 
 | Check | Result |
 | --- | --- |
-| The header says what a file is: full or partial, by its version; a file that is not a hoprs file reads as none; only the start of the file is read | Pass: `backup_scope_reads_the_header`, `backup_scope_of_other_files` (hoprs-vault) |
+| The header says what a file is: full or partial, by its version; a file that is not a hoprs file reads as none; only the start of the file is read (by inspection of the code, not by a test) | Pass: `backup_scope_reads_the_header`, `backup_scope_of_other_files` (hoprs-vault) |
 | The file name never decides: a `.hoprs` renamed to `.xml`, `.bak` or no extension is still a hoprs file | Pass: `the_name_does_not_decide` (hoprs-vault), `identify_import_by_content` (hoprs-app backend) |
 | FileZilla's XML is told by its first byte (after an optional BOM and whitespace); anything else is refused with "This is not a .hoprs file or FileZilla's sitemanager.xml" | Pass: `identify_import_by_content`, `fake_backend_identify_import` |
 | Step 1 sends the trimmed path off the UI thread, and the file decides the next step (FileZilla to the folders question, a hoprs file to the password, an error back to step 1); a new path clears the error | Pass: `the_file_decides_the_next_step`, `import_flow_steps` |
@@ -24,7 +24,7 @@ them, three operating systems and a second machine.
 | FileZilla's folders question, report and "Delete sitemanager.xml" are as before | Pass: `import_report_sections`, `delete_source_needs_confirmation` |
 | An import never sets the agent access level of a site | Pass: `restore_never_sets_the_access_level`, `imported_sites_have_no_agent_access` |
 | Every step builds, in every language, with and without the FileZilla offer, with errors and the Replace question | Pass: `view_builds_for_every_step` |
-| The effects reach the backend (the identify call, the dialog) | Pass: `effects_reach_the_backend` |
+| The effects reach the backend (the identify call) | Pass: `effects_reach_the_backend` |
 | The entries: the sidebar footer and the ⋯ menu (above "Export everything…"), Ctrl+K finds it by "import", "hoprs" or "filezilla" | Pass: `sidebar_options_offer_import_and_export`, `palette_finds_import_by_either_word` |
 | The export screen says how to open the file, once, after a file export and after a Drive export (the Drive text says to download it first), and nothing before or after a failure | Pass: `import_hint_after_an_export` |
 | Counts and report texts in English and pt-BR | Pass: `english_counts_and_backup_reports`, `pt_br_counts_and_backup_reports` |
@@ -41,7 +41,9 @@ hand (any copy) and an empty text file.
 1. **File dialog, Linux.** Sidebar "Import sites…", then "Choose…". The dialog is titled
    "Choose a .hoprs file or FileZilla's sitemanager.xml", starts in the home folder and has two
    filters: "hoprs and FileZilla files" (`.hoprs`, `.xml`) and "All files". With "All files",
-   the renamed `backup.bak` can be picked. Try the GTK dialog and, if you have it, the portal.
+   the copy with no extension can be picked. hoprs builds `rfd` with `xdg-portal` only, so the
+   dialog is the desktop portal's; without a portal, `rfd` falls back to `zenity`: try both
+   if you can.
 2. **File dialog, Windows.** The same. The filters show in the dialog's file type list; "All
    files" shows `backup` with no extension and picks it.
 3. **File dialog, macOS.** The dialog has no filters (the system merges them, so hoprs sets
@@ -94,3 +96,17 @@ hand (any copy) and an empty text file.
 16. **hoprs 1.6.0 and older.** On the released 1.6.0, the partial file opens in Settings →
     Backup → "Restore backup…" with Merge. On 1.5.0 it answers "Unsupported backup version".
     This is what the README says.
+
+## Window check (2026-12-17, debug build in a Linux container, not in CI)
+
+Seen in the running window:
+
+- FileZilla's `sitemanager.xml` offered on step 1, used (folders question), and the report shown.
+- An unsupported file refused with the error on step 1.
+- A one-site file renamed `.bak`, opened in an empty profile: a wrong password first, then the right one.
+- A full backup merged over an existing site: the site was kept and listed in the report.
+- "Import backup…" in Settings → Backup.
+- The hint after an export.
+- The footer and the screen in pt-BR and Turkish.
+
+Not covered there: Replace, the native file dialog, a keyring (the container had none), macOS and Windows.
