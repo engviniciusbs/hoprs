@@ -215,7 +215,7 @@ the old one:
 
 hoprs looks at GitHub's latest release once, a few seconds after it starts, and again every
 24 hours. If a newer version exists, a card appears in the sidebar (once per version; a line
-above "Import from FileZilla" keeps the offer after you dismiss it).
+above "Import sites…" keeps the offer after you dismiss it).
 
 - **What is sent:** a normal HTTPS request to the GitHub API with `User-Agent: hoprs/<version>`.
   No identifier, no account, nothing about your sites. The proxy environment variables
@@ -269,17 +269,19 @@ Google (see [Google Drive](#google-drive)).
    choose how to authenticate: `ssh-agent`, a key file (with an optional passphrase), a
    password, or keyboard-interactive. For SSH sites, "Open as" chooses files, terminal or
    both.
-2. **Or import from FileZilla.** "Import from FileZilla" reads `sitemanager.xml` (usually
+2. **Or import sites.** "Import sites…" (bottom of the sidebar) opens one screen for two kinds
+   of file. For FileZilla it reads `sitemanager.xml` (usually
    `~/.config/filezilla/sitemanager.xml`; `~/.config/filezilla` on macOS too,
-   `%APPDATA%\FileZilla\sitemanager.xml` on Windows) and shows a report of what came in and what was
-   skipped and why.
+   `%APPDATA%\FileZilla\sitemanager.xml` on Windows; when hoprs finds it there, the screen
+   offers it with "Use") and shows a report of what came in and what was skipped and why. For
+   a `.hoprs` file, see [Opening a .hoprs file](#opening-a-hoprs-file).
 3. **Group sites into a workspace.** A workspace is a group: click it to
    show its sites. Right-click it and choose "Open all" to connect every site and restore the
    tabs you had ("Close all" closes them again).
 4. **Back everything up.** "Export backup…" writes one encrypted file with your sites,
    workspaces and passwords, protected by a password you choose (without it the backup
-   cannot be opened). "Restore backup…" on another machine brings all three back. Restore
-   offers two modes: Merge (the default) adds what is new and keeps what you have; Replace
+   cannot be opened). "Import sites…" on another machine brings all three back. A full
+   backup offers two modes: Merge (the default) adds what is new and keeps what you have; Replace
    makes everything the backup's, removing sites, workspaces and passwords not in it, and
    hoprs asks before doing it. To export only one site or one workspace, see
    [Backup and export](#backup-and-export).
@@ -374,7 +376,7 @@ Where to start:
 - When you edit a site or a workspace, its form has an "Export…" button: this is the way in
   from the keyboard. It exports the site or workspace as saved, and leaves the form (edits
   you have not saved are dropped).
-- Settings → Backup has "Export backup…" (everything); "Restore backup…" stays there.
+- Settings → Backup has "Export backup…" (everything) and "Import backup…".
 
 The export screen is a form in the middle of the window. Its title says what is exported,
 the File field starts as `hoprs-<name>-<date>.hoprs` in your Documents folder (or home), and
@@ -382,12 +384,33 @@ the File field starts as `hoprs-<name>-<date>.hoprs` in your Documents folder (o
 path of a file that exists, hoprs asks before overwriting it. In a build with Google Drive
 there is also a Destination choice, below.
 
-A file of one site or one workspace is a partial file. Restore it with Merge: Replace is
+A file of one site or one workspace is a partial file. Open it with Merge: Replace is
 refused, because it would remove everything the file does not hold. Partial files need
 hoprs 1.6.0 or newer; hoprs 1.5.0 and older answer "Unsupported backup version" and change
 nothing. A file of everything restores on every version, as before.
 
 To keep the file in Google Drive, see [Google Drive](#google-drive).
+
+### Opening a .hoprs file
+
+You received a `.hoprs` file, or made one on another computer. To open it in hoprs:
+
+1. Click "Import sites…" at the bottom of the sidebar. The ⋯ menu, Ctrl+K ("Import sites
+   (.hoprs or FileZilla)…"), the empty site list and Settings → Backup ("Import backup…")
+   open the same screen.
+2. Click "Choose…" and pick the file, or type its path, then click "Next". hoprs reads the
+   start of the file to see what it is; the name does not matter.
+3. Type the password that was typed when the file was exported. Without it the file cannot
+   be opened.
+4. For a full backup, choose Merge (the default) or Replace. Merge adds what is new and keeps
+   what you have. Replace makes everything the file's and removes the sites, workspaces and
+   passwords that are not in it; hoprs asks before doing it. A file of one site or one
+   workspace has no choice: what is new is added and what you have stays.
+5. Click "Import". The report says what came in. A wrong password returns to step 3 and
+   nothing is changed.
+
+Partial files need hoprs 1.6.0 or newer. In hoprs 1.6.0 and older the same file is opened in
+Settings → Backup → "Restore backup…", which has no Import sites screen.
 
 ### Google Drive
 
@@ -415,8 +438,9 @@ again if the access was revoked), or "Save to this computer…", which is the on
 over 5 MB.
 
 **Restore.** hoprs does not read from Drive. Download the file from the `hoprs` folder in
-your browser, then use Settings → Backup → "Restore backup…". A file of one site or one
-workspace restores with Merge only (see above).
+your browser, then open it with "Import sites…" (see
+[Opening a .hoprs file](#opening-a-hoprs-file)). A file of one site or one workspace is
+added with Merge only (see above).
 
 **Disconnect.** "Disconnect" in the export screen, or in Settings → Backup (which shows a
 "Google Drive: connected" line). hoprs revokes its access at Google (if that call fails it is
@@ -571,7 +595,7 @@ switch starts off.
 Settings open as a tab: Ctrl+, (⌘, on macOS), the gear at the bottom of the sidebar, or
 "Settings" in the Ctrl+K palette. There is only ever one; pressing the shortcut again
 focuses it. A list on the left switches between General, Transfers, Folder compare, Remote
-editing, Terminal, Agents (MCP) and Backup (export and restore). Closing the tab returns to the tab you came from.
+editing, Terminal, Agents (MCP) and Backup (export and import). Closing the tab returns to the tab you came from.
 
 ### Remote editing
 

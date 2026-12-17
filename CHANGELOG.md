@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+One screen, "Import sites", opens a `.hoprs` file or FileZilla's `sitemanager.xml`.
+
+- The sidebar footer, which said "Import from FileZilla", now says **Import sites…**. The ⋯ menu (above "Export everything…"), Ctrl+K ("Import sites (.hoprs or FileZilla)…"), the empty site list and Settings → Backup ("Import backup…", where "Restore backup…" was) open the same screen. The restore panel in Settings is gone.
+- You choose a file and hoprs tells the two kinds apart by what is inside, not by the name: a `.hoprs` renamed to `.xml`, `.bak` or nothing still opens. Anything else is refused with "This is not a .hoprs file or FileZilla's sitemanager.xml".
+- A `.hoprs` file asks for the password typed at export. A full backup still offers Merge or Replace (Replace still asks first); a file of one site or one workspace says what it will do and has no choice, because it only adds. A wrong password returns to the password with the error.
+- The File field starts empty. If FileZilla's `sitemanager.xml` is in its usual place, a line offers it with **Use**.
+- An import goes on if you leave the screen; its result, a failure too, is shown when you open the screen again.
+- After an export, the export screen says how to open the file on another computer: "Import sites…" at the bottom of the sidebar (for Google Drive: download it first).
+- On macOS the file dialog shows every file; on Linux and Windows it offers "hoprs and FileZilla files" and "All files".
+- The file format, and what Merge and Replace do, are unchanged. hoprs 1.6.0 and older keep "Restore backup…" in Settings → Backup.
+
 ## 1.6.0 — 2026-11-23
 
 You can export one site or one workspace, not only everything.
