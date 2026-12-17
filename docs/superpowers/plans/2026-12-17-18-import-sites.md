@@ -39,7 +39,7 @@
 | `restoring` | Decrypting the file… this takes a few seconds | Descriptografando o arquivo… isso leva alguns segundos | Dosyanın şifresi çözülüyor… bu birkaç saniye sürer |
 | `restore-failed` | Nothing was imported | Nada foi importado | Hiçbir şey içe aktarılmadı |
 | `restore-done` | Imported { $sites }, { $workspaces } and { $secrets }. | Importados { $sites }, { $workspaces } e { $secrets }. | { $sites }, { $workspaces } ve { $secrets } içe aktarıldı. |
-| `backup-secret-errors` | Passwords not saved in the keyring | Senhas não salvas no keyring | Anahtarlığa kaydedilemeyen parolalar |
+| `backup-secret-errors` | Keyring problems | Problemas com o keyring | Anahtarlık sorunları |
 | `pick-import` (new) | Choose a .hoprs file or FileZilla's sitemanager.xml | Escolher um arquivo .hoprs ou o sitemanager.xml do FileZilla | Bir .hoprs dosyası veya FileZilla'nın sitemanager.xml dosyasını seçin |
 | `pick-filter-import` (new) | hoprs and FileZilla files | Arquivos do hoprs e do FileZilla | hoprs ve FileZilla dosyaları |
 | `pick-filter-all` (new) | All files | Todos os arquivos | Tüm dosyalar |

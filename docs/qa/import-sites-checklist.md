@@ -105,8 +105,9 @@ Seen in the running window:
 - An unsupported file refused with the error on step 1.
 - A one-site file renamed `.bak`, opened in an empty profile: a wrong password first, then the right one.
 - A full backup merged over an existing site: the site was kept and listed in the report.
+- The same backup with Replace: the question first, then the sites became exactly the backup's (a site not in it was removed).
 - "Import backup…" in Settings → Backup.
 - The hint after an export.
 - The footer and the screen in pt-BR and Turkish.
 
-Not covered there: Replace, the native file dialog, a keyring (the container had none), macOS and Windows.
+Not covered there: the native file dialog, a keyring (the container had none), macOS and Windows.
