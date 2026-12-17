@@ -315,6 +315,7 @@ impl App {
                     && let Some(backup) = flow.backup.as_mut()
                 {
                     backup.password = password;
+                    backup.field_error = None;
                 }
             }
             ImportMsg::Mode(mode) => {

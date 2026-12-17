@@ -286,7 +286,7 @@ pub trait BackendApi: Send + Sync {
     /// The dialogs to show, for the UI's subscription. Only the first call gets it.
     fn prompt_events(&self) -> Option<mpsc::UnboundedReceiver<BrokerEvent>>;
 
-    /// "Import from FileZilla": reads and parses the `sitemanager.xml` at `path`, then
+    /// The FileZilla half of "Import sites": reads and parses the `sitemanager.xml` at `path`, then
     /// applies it to the vault (sites, passwords to the keyring, optionally folders as
     /// workspaces). An unreadable or invalid file is an `Err` and changes nothing.
     async fn import_filezilla(&self, path: PathBuf, options: ImportOptions)

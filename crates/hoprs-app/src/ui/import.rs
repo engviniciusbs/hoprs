@@ -115,6 +115,11 @@ fn muted(label: &str) -> Element<'_, Message> {
         .into()
 }
 
+/// The reason Import is greyed at step Backup: an export runs (both lock the vault).
+pub fn waits_export_note(exporting: bool) -> Option<&'static str> {
+    exporting.then(strings::import_waits_export)
+}
+
 /// "1 File  2 Options  3 Report", the current one in ink.
 fn steps(step: ImportStep) -> Element<'static, Message> {
     let current = match step {
@@ -181,10 +186,10 @@ fn file_view(flow: &ImportFlow) -> Element<'_, Message> {
                 text(found.to_string_lossy())
                     .font(theme::MONO)
                     .size(theme::TEXT_MONO),
-                secondary(
-                    strings::import_filezilla_use(),
-                    (!checking).then(|| msg(ImportMsg::UseFilezilla))
-                ),
+                button(text(strings::import_filezilla_use()))
+                    .padding(Padding::from([theme::SPACE_2XS, theme::SPACE_SM]))
+                    .style(theme::button_outline)
+                    .on_press_maybe((!checking).then(|| msg(ImportMsg::UseFilezilla))),
             ]
             .spacing(theme::SPACE_XS)
             .align_y(Alignment::Center),
@@ -259,6 +264,9 @@ fn backup_view<'a>(
     };
     if let Some(error) = &backup.error {
         col = col.push(outcome_error(strings::restore_failed(), error));
+    }
+    if let Some(note) = waits_export_note(exporting) {
+        col = col.push(muted(note));
     }
     let actions: Element<'a, Message> = if backup.confirm_replace {
         confirm_with(
@@ -500,6 +508,21 @@ mod tests {
 
     use super::*;
     use crate::i18n::{Language, set_language};
+
+    #[test]
+    fn the_wait_notes_show_only_while_the_other_job_runs() {
+        set_language(Language::En);
+        assert_eq!(waits_export_note(false), None);
+        assert!(waits_export_note(true).is_some_and(|t| t.contains("export is running")));
+        let mut app = App::new();
+        assert_eq!(crate::ui::export::waits_import_note(&app), None);
+        app.import.step = ImportStep::Running;
+        app.import.backup = Some(BackupImport::new(BackupScope::Full));
+        assert!(crate::ui::export::waits_import_note(&app).is_some());
+        // A FileZilla import does not lock the vault.
+        app.import.backup = None;
+        assert_eq!(crate::ui::export::waits_import_note(&app), None);
+    }
 
     /// Every step builds, for both kinds of file, both scopes of a hoprs file, with and
     /// without FileZilla's file on offer, an error, a pending question and a report, in

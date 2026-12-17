@@ -1786,6 +1786,12 @@ pub fn export_password_hint() -> &'static str {
 pub fn export_partial_note() -> &'static str {
     tr("export-partial-note")
 }
+pub fn export_waits_import() -> &'static str {
+    tr("export-waits-import")
+}
+pub fn import_waits_export() -> &'static str {
+    tr("import-waits-export")
+}
 
 /// A number of workspaces: "1 workspace", "3 workspaces".
 fn workspace_count(n: usize) -> String {

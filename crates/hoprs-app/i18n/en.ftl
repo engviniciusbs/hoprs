@@ -547,6 +547,7 @@ import-filezilla-use = Use
 import-checking = Reading the file…
 import-password-hint = The password typed when the file was exported.
 import-partial-note = This file holds one site or one workspace. What is new is added; the sites and workspaces you have stay.
+import-waits-export = An export is running. You can import when it ends.
 import-action = Import
 choose-file = Choose…
 next = Next
@@ -656,7 +657,8 @@ export-title-workspace = Export "{ $name }" (workspace, { $sites })
 # { $sites }, { $workspaces }: "12 sites", "3 workspaces".
 export-title-all = Export everything ({ $sites }, { $workspaces })
 export-password-hint = Keep this password: without it the file can't be opened.
-export-partial-note = This file will hold only part of your sites. Restore it with Merge; hoprs 1.5.0 and older cannot open it.
+export-partial-note = This file will hold only part of your sites. Importing it adds them to the ones already there; hoprs 1.5.0 and older can't open it.
+export-waits-import = An import is running. You can export when it ends.
 pick-export = Save the hoprs backup
 # "Exported 12 sites, 3 workspaces and 9 passwords."
 export-done = Exported { $sites }, { $workspaces } and { $secrets }.

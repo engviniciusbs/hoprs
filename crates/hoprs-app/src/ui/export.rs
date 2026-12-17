@@ -123,16 +123,22 @@ pub fn export_finished(app: &App) -> bool {
 /// the Drive text after an upload. `None` before an export and after a failure.
 pub fn import_hint(app: &App) -> Option<&'static str> {
     let flow = app.export.as_ref()?;
+    if !flow.finished() {
+        return None;
+    }
     match flow.destination {
-        Destination::File => {
-            matches!(flow.state, BackupState::Done(_)).then(strings::export_import_hint)
-        }
+        Destination::File => Some(strings::export_import_hint()),
         Destination::Drive => match drive_outcome(app) {
             DriveOutcome::Uploaded { .. } => Some(strings::export_import_hint_drive()),
-            DriveOutcome::Saved(_) => Some(strings::export_import_hint()),
-            _ => None,
+            _ => Some(strings::export_import_hint()),
         },
     }
+}
+
+/// The reason Export is greyed while a hoprs file is being imported (both lock the
+/// vault). `None` otherwise, and once the export is finished.
+pub fn waits_import_note(app: &App) -> Option<&'static str> {
+    (app.restore_running() && !export_finished(app)).then(strings::export_waits_import)
 }
 
 /// Whether Export can be pressed: the model's rule and, for Google Drive, a connection.
@@ -316,6 +322,9 @@ pub fn view(app: &App) -> Element<'_, Message> {
     }
     if let Some(hint) = import_hint(app) {
         content = content.push(muted(hint));
+    }
+    if let Some(note) = waits_import_note(app) {
+        content = content.push(muted(note));
     }
     content = content.push(actions(app, flow));
 

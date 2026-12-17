@@ -1458,3 +1458,16 @@ fn copy_buttons_write_the_clipboard() {
     };
     assert_eq!(text.0, agent_json(app.agent_exe.as_deref()));
 }
+
+#[test]
+fn typing_in_the_password_clears_its_error() {
+    let mut app = App::new();
+    at_backup(&mut app, "/b.hoprs", BackupScope::Full);
+    // Submitting with no password shows the field's error.
+    import(&mut app, ImportMsg::Submit);
+    let backup = app.import.backup.as_ref().expect("backup");
+    assert!(backup.field_error.is_some());
+    import(&mut app, ImportMsg::Password(Password("p".into())));
+    let backup = app.import.backup.as_ref().expect("backup");
+    assert_eq!(backup.field_error, None);
+}
