@@ -554,6 +554,7 @@ fn all_sites(app: &App) -> Element<'_, Message> {
                     .size(theme::TEXT_SM)
                     .color(palette().muted),
                 action(strings::new_site(), Message::NewSite),
+                action(strings::import_sites(), Message::OpenImport),
             ]
             .spacing(theme::SPACE_2XS),
         )

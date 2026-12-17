@@ -118,6 +118,23 @@ pub fn export_finished(app: &App) -> bool {
     app.export.as_ref().is_some_and(ExportFlow::finished)
 }
 
+/// The line under a successful export that says how to get the file back in: the file's
+/// text after a save to this computer (also a Drive upload that was saved here instead),
+/// the Drive text after an upload. `None` before an export and after a failure.
+pub fn import_hint(app: &App) -> Option<&'static str> {
+    let flow = app.export.as_ref()?;
+    match flow.destination {
+        Destination::File => {
+            matches!(flow.state, BackupState::Done(_)).then(strings::export_import_hint)
+        }
+        Destination::Drive => match drive_outcome(app) {
+            DriveOutcome::Uploaded { .. } => Some(strings::export_import_hint_drive()),
+            DriveOutcome::Saved(_) => Some(strings::export_import_hint()),
+            _ => None,
+        },
+    }
+}
+
 /// Whether Export can be pressed: the model's rule and, for Google Drive, a connection.
 pub fn export_enabled(app: &App) -> bool {
     let drive = app
@@ -296,6 +313,9 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 content = content.push(outcome_error(strings::export_failed(), error));
             }
         }
+    }
+    if let Some(hint) = import_hint(app) {
+        content = content.push(muted(hint));
     }
     content = content.push(actions(app, flow));
 
@@ -727,6 +747,48 @@ mod tests {
         busy.export.as_mut().unwrap().drive = DriveExport::Idle;
         assert!(export_enabled(&busy));
         assert!(!export_enabled(&App::new()));
+    }
+
+    #[test]
+    fn import_hint_after_an_export() {
+        set_language(Language::En);
+        assert_eq!(import_hint(&App::new()), None);
+        // Before an export, and after a failure: nothing.
+        let mut file = app_on(Destination::File, DriveLink::Disconnected);
+        assert_eq!(import_hint(&file), None);
+        file.export.as_mut().unwrap().state = BackupState::Failed(error());
+        assert_eq!(import_hint(&file), None);
+        file.export.as_mut().unwrap().state = BackupState::Done(report());
+        let text = import_hint(&file).expect("the file text");
+        assert!(
+            text.contains("Import sites…") && !text.contains("Drive"),
+            "{text}"
+        );
+        // Drive: nothing while busy or failed, the Drive text after an upload.
+        for drive in [
+            DriveExport::Idle,
+            DriveExport::Uploading,
+            DriveExport::Failed(error()),
+        ] {
+            assert_eq!(import_hint(&drive_app(connected(), drive, true)), None);
+        }
+        let uploaded = DriveExport::Uploaded {
+            report: report(),
+            file: DriveFile {
+                name: "a.hoprs".into(),
+                link: None,
+            },
+        };
+        let app = drive_app(connected(), uploaded, false);
+        let text = import_hint(&app).expect("the Drive text");
+        assert!(text.contains("download it from Drive"), "{text}");
+        // A Drive export saved to this computer instead: the file's text.
+        let saved = DriveExport::Saved {
+            report: report(),
+            path: std::path::PathBuf::from("a.hoprs"),
+        };
+        let app = drive_app(connected(), saved, false);
+        assert_eq!(import_hint(&app), Some(strings::export_import_hint()));
     }
 
     #[test]

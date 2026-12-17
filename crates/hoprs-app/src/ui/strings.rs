@@ -1762,6 +1762,14 @@ pub fn export_ellipsis() -> &'static str {
 pub fn export_everything() -> &'static str {
     tr("export-everything")
 }
+/// Under a successful export to a file: where the file opens again.
+pub fn export_import_hint() -> &'static str {
+    tr("export-import-hint")
+}
+/// The same after an upload to Google Drive.
+pub fn export_import_hint_drive() -> &'static str {
+    tr("export-import-hint-drive")
+}
 /// `Export everything (12 sites, 3 workspaces)`.
 pub fn export_title_all(sites: usize, workspaces: usize) -> String {
     tr_args(

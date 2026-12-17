@@ -65,6 +65,7 @@ pub fn label(action: MenuAction) -> &'static str {
         MenuAction::CloseAll => strings::menu_close_all(),
         MenuAction::Export => strings::export_ellipsis(),
         MenuAction::ExportAll => strings::export_everything(),
+        MenuAction::Import => strings::import_sites(),
         MenuAction::CloseTab => strings::close_tab(),
         MenuAction::CloseOtherTabs => strings::menu_close_other_tabs(),
     }
@@ -97,6 +98,7 @@ pub fn icon(action: MenuAction) -> Icon {
         MenuAction::CloseAll => Icon::X,
         MenuAction::CloseTab | MenuAction::CloseOtherTabs => Icon::X,
         MenuAction::Export | MenuAction::ExportAll => Icon::ShieldCheck,
+        MenuAction::Import => Icon::DownloadSimple,
     }
 }
 
@@ -126,6 +128,7 @@ pub fn shortcut(action: MenuAction) -> Option<&'static str> {
         | MenuAction::EditWorkspace
         | MenuAction::Export
         | MenuAction::ExportAll
+        | MenuAction::Import
         | MenuAction::CloseTab
         | MenuAction::CloseOtherTabs => None,
     }
