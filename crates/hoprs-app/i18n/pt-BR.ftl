@@ -853,6 +853,7 @@ error-queue-database-error = Erro no banco de dados da fila
 error-queue-newer-version = A fila de transferências foi salva por uma versão mais nova do hoprs
 
 ## Errors — import, settings, editing and sessions
+error-import-unknown-file = Este não é um arquivo .hoprs nem o sitemanager.xml do FileZilla
 error-import-cannot-read = Não foi possível ler o sitemanager.xml
 error-import-file-too-large = O sitemanager.xml é grande demais
 error-import-delete-symlink = Não excluído: o caminho é um link simbólico

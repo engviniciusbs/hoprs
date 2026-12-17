@@ -896,6 +896,7 @@ error-queue-database-error = Queue database error
 error-queue-newer-version = The transfer queue was saved by a newer version of hoprs
 
 ## Errors — import, settings, editing and sessions
+error-import-unknown-file = This is not a .hoprs file or FileZilla's sitemanager.xml
 error-import-cannot-read = Cannot read sitemanager.xml
 error-import-file-too-large = sitemanager.xml is too large
 error-import-delete-symlink = not deleting: the path is a symlink

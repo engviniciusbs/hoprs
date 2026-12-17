@@ -809,6 +809,7 @@ error-queue-database-error = Kuyruk veritabanı hatası
 error-queue-newer-version = Aktarım kuyruğu hoprs'un daha yeni bir sürümü tarafından kaydedilmiş
 
 ## Errors — import, settings, editing and sessions
+error-import-unknown-file = Bu bir .hoprs dosyası veya FileZilla'nın sitemanager.xml dosyası değil
 error-import-cannot-read = sitemanager.xml okunamıyor
 error-import-file-too-large = sitemanager.xml çok büyük
 error-import-delete-symlink = silinmiyor: yol bir sembolik bağlantı
