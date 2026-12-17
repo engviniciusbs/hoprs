@@ -283,10 +283,17 @@ fn the_file_decides_the_next_step() {
             .is_empty()
     );
     assert_eq!(app.import.step, ImportStep::File);
-    assert_eq!(app.import.error, Some(error));
+    assert_eq!(app.import.error, Some(error.clone()));
     assert!(app.import.backup.is_none());
     assert_eq!(app.import.path, "/a/notes.txt");
     let _ = import_view::view(&app);
+    // A new path, typed or chosen, drops the old reason.
+    import(&mut app, ImportMsg::Path("/a/other.txt".into()));
+    assert_eq!(app.import.error, None);
+    app.import.error = Some(error);
+    app.update(Message::ImportFilePicked(Some(PathBuf::from("/a/b.hoprs"))));
+    assert_eq!(app.import.error, None);
+    assert_eq!(app.import.path, "/a/b.hoprs");
 }
 
 /// FileZilla's file is offered only when it is a file in its usual place; "Use" fills
@@ -716,12 +723,17 @@ fn backup_passwords_redacted_and_forgotten() {
     let typed = |app: &mut App| {
         import(app, ImportMsg::Password(Password("r".into())));
     };
-    // Left through the sidebar (another page), Settings, a site click, or Cancel.
+    // Left through the sidebar (another page), Settings, a site click, a tab, or Cancel.
     let mut app = App::new();
+    let saved = site("Prod", "prod.example.com", "root", Protocol::Ssh);
+    let saved_id = saved.id.clone();
+    app.sites.push(saved);
     for leave in [
         Message::NewSite,
         Message::OpenSettings,
         Message::NewWorkspace,
+        Message::ConnectSite(saved_id),
+        Message::SelectTab(0),
         Message::Import(ImportMsg::Close),
     ] {
         app.update(Message::OpenImport);

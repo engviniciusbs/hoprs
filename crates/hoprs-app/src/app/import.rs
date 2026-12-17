@@ -267,6 +267,7 @@ impl App {
                 if matches!(flow.step, ImportStep::File | ImportStep::Checking) {
                     flow.path = path;
                     flow.path_error = None;
+                    flow.error = None;
                     // The answer on its way is about another file: it won't count.
                     flow.step = ImportStep::File;
                 }
@@ -454,6 +455,7 @@ impl App {
         if let Some(path) = path {
             flow.path = path.to_string_lossy().into_owned();
             flow.path_error = None;
+            flow.error = None;
         }
     }
 

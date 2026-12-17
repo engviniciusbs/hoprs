@@ -685,10 +685,14 @@ pub async fn save_settings(backend: Arc<dyn BackendApi>, settings: Settings) -> 
 /// first; any file can be chosen (the content decides what it is). `None` if cancelled or
 /// no dialog is available.
 async fn pick_import_file() -> Option<PathBuf> {
-    let dialog = rfd::AsyncFileDialog::new()
-        .set_title(strings::pick_import())
-        .add_filter(strings::pick_filter_import(), &["hoprs", "xml"])
-        .add_filter(strings::pick_filter_all(), &["*"]);
+    let mut dialog = rfd::AsyncFileDialog::new().set_title(strings::pick_import());
+    // macOS merges every filter into one allowed-types list, where "*" is undocumented: a
+    // renamed .hoprs could be greyed out, so there it takes no filter at all.
+    if !cfg!(target_os = "macos") {
+        dialog = dialog
+            .add_filter(strings::pick_filter_import(), &["hoprs", "xml"])
+            .add_filter(strings::pick_filter_all(), &["*"]);
+    }
     let dialog = match dirs::home_dir() {
         Some(home) => dialog.set_directory(home),
         None => dialog,
