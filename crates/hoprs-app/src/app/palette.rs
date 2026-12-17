@@ -7,8 +7,8 @@
 //!   Close tab;
 //! - "Go to": every open tab ("site · kind"), the settings tab included (with "Close
 //!   settings", first while it is shown);
-//! - the global actions (New site, Open workspace…, the queue and log toggles, Import from
-//!   FileZilla, Settings);
+//! - the global actions (New site, Open workspace…, the queue and log toggles, Import sites,
+//!   Settings);
 //! - every saved site (connect, or focus its tab) and workspace (open).
 //!
 //! Each row runs the message the action's own button or key sends: the palette never
@@ -217,7 +217,7 @@ pub enum PaletteItem {
     /// Open a workspace.
     Workspace(WorkspaceId),
     NewSite,
-    ImportFilezilla,
+    Import,
     /// "Export everything…": the export screen for the whole vault.
     ExportAll,
     Settings,
@@ -413,7 +413,7 @@ impl App {
             for (item, label) in [
                 (PaletteItem::ToggleQueue, strings::palette_toggle_queue()),
                 (PaletteItem::ToggleLog, strings::palette_toggle_log()),
-                (PaletteItem::ImportFilezilla, strings::import_filezilla()),
+                (PaletteItem::Import, strings::palette_import()),
                 (PaletteItem::ExportAll, strings::export_everything()),
             ] {
                 out.push(Entry::action(item, label, None));
@@ -628,7 +628,7 @@ impl App {
             PaletteItem::Site(id) => Message::ConnectSite(id.clone()),
             PaletteItem::Workspace(id) => Message::OpenWorkspace(id.clone()),
             PaletteItem::NewSite => Message::NewSite,
-            PaletteItem::ImportFilezilla => Message::OpenImport,
+            PaletteItem::Import => Message::OpenImport,
             PaletteItem::ExportAll => Message::Export(ExportMsg::Open(ExportScope::All)),
             PaletteItem::Settings => Message::OpenSettings,
             PaletteItem::SettingsTab => Message::SelectSettings,

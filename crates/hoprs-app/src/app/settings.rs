@@ -1,6 +1,7 @@
 //! The settings page, shown as a tab in the strip (no modal): workers per site, the
-//! default conflict policy, the keepalive, the terminal, and the encrypted backup (restore
-//! here; "Export backup…" opens the export screen, [`super::export`]).
+//! default conflict policy, the keepalive, the terminal, and the encrypted backup ("Export
+//! backup…" opens the export screen, [`super::export`]; "Import backup…" the import
+//! screen, [`super::import`]).
 //!
 //! The settings tab is a slot of its own ([`App::settings_tab`]), not a session [`Tab`](super::Tab)
 //! (it has no site): at most one, never saved with a workspace. While it is selected no
@@ -10,24 +11,18 @@
 //! A change applies at once (the policy to the engine, the workers and the keepalive to
 //! the next connections) and is saved to `settings.toml`, unless that file was unreadable at start:
 //! then nothing is saved over it.
-//!
-//! The restore password lives in the page only while typed: they leave it inside the effect
-//! (a [`SecretString`]) and the fields are emptied.
 
 use std::path::PathBuf;
 
 use hoprs_core::Error;
 use hoprs_transfer::ConflictPolicy;
-use hoprs_vault::{BackupImportReport, ImportMode};
-use secrecy::SecretString;
 
-use super::{App, DividerMsg, Effect, Panel, PickTarget, Resize, TabId};
+use super::{App, DividerMsg, Effect, Panel, Resize, TabId};
 use crate::settings::{
     LanguageChoice, SettingsLoad, TerminalTheme, clamp_font_size, clamp_keepalive,
     clamp_scrollback, clamp_workers, round_panel_height, valid_editor,
 };
 use crate::terminal::Redacted;
-use crate::ui::site_form::Password;
 use crate::ui::strings;
 
 #[derive(Debug, Clone)]
@@ -62,7 +57,6 @@ pub enum SettingsMsg {
     AgentTextEdited,
     /// "Check now": asks for the latest release, the result shown inline.
     CheckNow,
-    Backup(BackupMsg),
     /// A section of the left navigation.
     Section(SettingsSection),
 }
@@ -104,30 +98,7 @@ pub struct SettingsTab {
     pub return_to: Option<TabId>,
 }
 
-#[derive(Debug, Clone)]
-pub enum BackupMsg {
-    OpenRestore,
-    /// Closes the restore panel.
-    Cancel,
-    /// "Choose…" for the restore file.
-    Choose(PickTarget),
-    RestorePath(String),
-    /// A typed password: its `Debug` never shows it.
-    RestorePassword(Password),
-    RestoreMode(ImportMode),
-    Restore,
-    ConfirmReplace,
-    CancelReplace,
-}
-
-/// Whether the restore panel is open.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BackupPanel {
-    Closed,
-    Restore,
-}
-
-/// An export or a restore: idle, running (indeterminate progress), or its outcome.
+/// An export: idle, running (indeterminate progress), or its outcome.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BackupState<R> {
     Idle,
@@ -139,41 +110,6 @@ pub enum BackupState<R> {
 impl<R> BackupState<R> {
     pub fn running(&self) -> bool {
         matches!(self, Self::Running)
-    }
-}
-
-#[derive(Debug)]
-pub struct Backup {
-    pub panel: BackupPanel,
-    pub restore_path: String,
-    pub restore_password: Password,
-    pub restore_mode: ImportMode,
-    /// "Replace" asked once and waits for its confirmation.
-    pub confirm_replace: bool,
-    /// What is wrong with the fields of the open panel.
-    pub field_error: Option<&'static str>,
-    pub restore: BackupState<BackupImportReport>,
-}
-
-impl Default for Backup {
-    fn default() -> Self {
-        Self {
-            panel: BackupPanel::Closed,
-            restore_path: String::new(),
-            restore_password: Password::default(),
-            restore_mode: ImportMode::Merge,
-            confirm_replace: false,
-            field_error: None,
-            restore: BackupState::Idle,
-        }
-    }
-}
-
-impl Backup {
-    /// Empties the password field, and drops the question that would send it.
-    pub(super) fn forget_passwords(&mut self) {
-        self.restore_password = Password::default();
-        self.confirm_replace = false;
     }
 }
 
@@ -448,7 +384,6 @@ impl App {
                 effects
             }
             SettingsMsg::CheckNow => self.update_msg(super::UpdateMsg::CheckNow),
-            SettingsMsg::Backup(msg) => self.backup_msg(msg),
         }
     }
 
@@ -476,126 +411,9 @@ impl App {
         Vec::new()
     }
 
-    fn backup_msg(&mut self, msg: BackupMsg) -> Vec<Effect> {
-        // One at a time: an export and a restore both lock the vault.
-        let exporting = self.export_running();
-        let backup = &mut self.backup;
-        match msg {
-            BackupMsg::OpenRestore => {
-                backup.panel = BackupPanel::Restore;
-                backup.field_error = None;
-            }
-            BackupMsg::Cancel => {
-                backup.panel = BackupPanel::Closed;
-                backup.field_error = None;
-                backup.forget_passwords();
-            }
-            BackupMsg::Choose(target) => {
-                if target == PickTarget::RestoreBackup {
-                    return vec![Effect::PickFile(target)];
-                }
-            }
-            BackupMsg::RestorePath(path) => {
-                backup.restore_path = path;
-                backup.confirm_replace = false;
-            }
-            BackupMsg::RestorePassword(password) => backup.restore_password = password,
-            BackupMsg::RestoreMode(mode) => {
-                backup.restore_mode = mode;
-                backup.confirm_replace = false;
-            }
-            BackupMsg::Restore => {
-                if exporting || backup.restore.running() {
-                    return Vec::new();
-                }
-                if let Err(why) = path_of(&backup.restore_path) {
-                    backup.field_error = Some(why);
-                    return Vec::new();
-                }
-                if backup.restore_password.0.is_empty() {
-                    backup.field_error = Some(strings::backup_password_required());
-                    return Vec::new();
-                }
-                backup.field_error = None;
-                if backup.restore_mode == ImportMode::Replace {
-                    // Replace drops everything not in the backup: asked once more.
-                    backup.confirm_replace = true;
-                    return Vec::new();
-                }
-                return self.start_restore();
-            }
-            BackupMsg::ConfirmReplace => {
-                if backup.confirm_replace && backup.restore_mode == ImportMode::Replace {
-                    backup.confirm_replace = false;
-                    return self.start_restore();
-                }
-            }
-            BackupMsg::CancelReplace => backup.confirm_replace = false,
-        }
-        Vec::new()
-    }
-
-    /// Sends the restore with the typed password, which leaves the page.
-    fn start_restore(&mut self) -> Vec<Effect> {
-        // One at a time: both lock the vault.
-        let exporting = self.export_running();
-        let backup = &mut self.backup;
-        let Ok(path) = path_of(&backup.restore_path) else {
-            return Vec::new();
-        };
-        if exporting || backup.restore.running() || backup.restore_password.0.is_empty() {
-            return Vec::new();
-        }
-        let password = SecretString::from(std::mem::take(&mut backup.restore_password.0));
-        backup.restore = BackupState::Running;
-        vec![Effect::RestoreBackup {
-            path,
-            password,
-            mode: backup.restore_mode,
-        }]
-    }
-
-    /// A restore finished; what it changed reaches the sidebar.
-    pub(super) fn backup_restored(
-        &mut self,
-        result: Result<BackupImportReport, Error>,
-    ) -> Vec<Effect> {
-        if !self.backup.restore.running() {
-            return Vec::new();
-        }
-        match result {
-            Ok(report) => {
-                self.backup.restore = BackupState::Done(report);
-                vec![self.load_profiles()]
-            }
-            Err(error) => {
-                self.backup.restore = BackupState::Failed(error);
-                Vec::new()
-            }
-        }
-    }
-
-    /// The system file dialog answered (`None`: cancelled).
-    pub(super) fn file_picked(&mut self, target: PickTarget, path: Option<PathBuf>) {
-        let Some(path) = path else {
-            return;
-        };
-        let path = path.to_string_lossy().into_owned();
-        match target {
-            PickTarget::Sitemanager => {
-                self.import.path = path;
-                self.import.path_error = None;
-            }
-            PickTarget::RestoreBackup => {
-                self.backup.restore_path = path;
-                self.backup.confirm_replace = false;
-            }
-        }
-    }
-
-    /// An import, an export or a restore runs: the progress indicator moves.
+    /// An import or an export runs: the progress indicator moves.
     pub fn busy(&self) -> bool {
-        self.import.running() || self.export_running() || self.backup.restore.running()
+        self.import.running() || self.export_running()
     }
 
     /// Whether the pointer's moves are wanted: only while a divider is dragged or a press

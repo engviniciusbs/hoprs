@@ -7,33 +7,26 @@ use std::path::Path;
 use hoprs_core::{AgentAccess, Site};
 
 use hoprs_transfer::ConflictPolicy;
-use hoprs_vault::{BackupImportReport, ExportScope, ImportMode};
+use hoprs_vault::ExportScope;
 use iced::widget::{
     button, checkbox, column, container, pick_list, row, rule, scrollable, space, text, text_input,
 };
 use iced::{Alignment, Element, Length, Padding};
 
 use crate::app::export::DriveLink;
-use crate::app::settings::{
-    Backup, BackupMsg, BackupPanel, BackupState, SettingsMsg, SettingsSection, SettingsTab,
-};
+use crate::app::settings::{SettingsMsg, SettingsSection, SettingsTab};
 use crate::app::update::ManualCheck;
-use crate::app::{App, ExportMsg, Message, PickTarget};
+use crate::app::{App, ExportMsg, Message};
 use crate::settings::{
     FONT_SIZE_MAX, FONT_SIZE_MIN, LanguageChoice, TerminalTheme, WORKERS_MAX, WORKERS_MIN,
 };
 use crate::ui::icons::{self, Icon};
-use crate::ui::site_form::Password;
 use crate::ui::strings;
 use crate::ui::theme::{self, palette};
-use crate::ui::widgets::{self, busy, confirm_with, failure, field};
+use crate::ui::widgets::{self, failure, field};
 
 fn msg(m: SettingsMsg) -> Message {
     Message::Settings(m)
-}
-
-fn backup_msg(m: BackupMsg) -> Message {
-    msg(SettingsMsg::Backup(m))
 }
 
 /// `pick_list` needs `Display`: the UI label of a policy.
@@ -115,24 +108,9 @@ fn muted(label: &str) -> Element<'_, Message> {
         .into()
 }
 
-fn heading(label: &str) -> Element<'_, Message> {
-    text(label)
-        .size(theme::TEXT_XS)
-        .font(theme::INTER_SEMIBOLD)
-        .into()
-}
-
 fn hrule<'a>() -> Element<'a, Message> {
     rule::horizontal(theme::HAIRLINE)
         .style(theme::rule_1px)
-        .into()
-}
-
-fn primary(label: &str, on_press: Option<Message>) -> Element<'_, Message> {
-    button(text(label).font(theme::INTER_SEMIBOLD))
-        .padding(Padding::from([theme::SPACE_2XS, theme::SPACE_MD]))
-        .style(theme::button_primary)
-        .on_press_maybe(on_press)
         .into()
 }
 
@@ -154,22 +132,17 @@ fn plain(label: &str, on_press: Option<Message>) -> Element<'_, Message> {
         .into()
 }
 
+/// A text field for data (a command, a path): mono.
 fn input<'a>(
     value: &'a str,
-    secure: bool,
     on_input: impl Fn(String) -> Message + 'a,
 ) -> iced::widget::TextInput<'a, Message> {
-    let field = text_input("", value)
+    text_input("", value)
         .on_input(on_input)
-        .secure(secure)
         .padding(Padding::from([theme::SPACE_2XS, theme::SPACE_XS]))
-        .style(theme::search);
-    if secure {
-        field.size(theme::TEXT_SM)
-    } else {
-        // Paths are data: mono.
-        field.font(theme::MONO).size(theme::TEXT_MONO)
-    }
+        .style(theme::search)
+        .font(theme::MONO)
+        .size(theme::TEXT_MONO)
 }
 
 fn nav_row<'a>(section: SettingsSection, selected: bool) -> Element<'a, Message> {
@@ -530,7 +503,7 @@ fn editing(app: &App) -> Element<'_, Message> {
         .as_deref()
         .unwrap_or(&settings.editor_command);
     let mut editor_field = row![
-        input(editor_value, false, |command| {
+        input(editor_value, |command| {
             msg(SettingsMsg::EditorCommand(command))
         })
         .width(320)
@@ -672,18 +645,15 @@ pub fn drive_error(app: &App) -> Option<&hoprs_core::Error> {
 }
 
 fn backup_view(app: &App) -> Element<'_, Message> {
-    let backup = &app.backup;
-    // One at a time: an export and a restore both lock the vault.
-    let running = backup.restore.running() || app.export.as_ref().is_some_and(|f| f.running());
+    // One at a time: an export and a hoprs import both lock the vault. "Import backup…"
+    // only opens the import screen, which shows a running import or waits for the export.
+    let running = app.restore_running() || app.export.as_ref().is_some_and(|f| f.running());
     let buttons = row![
         outlined(
             strings::export_backup(),
             (!running).then_some(Message::Export(ExportMsg::Open(ExportScope::All)))
         ),
-        outlined(
-            strings::restore_backup(),
-            (!running).then(|| backup_msg(BackupMsg::OpenRestore))
-        ),
+        outlined(strings::import_backup(), Some(Message::OpenImport)),
     ]
     .spacing(theme::SPACE_XS);
     let mut col = column![muted(strings::backup_hint()), buttons].spacing(theme::SPACE_SM);
@@ -703,128 +673,7 @@ fn backup_view(app: &App) -> Element<'_, Message> {
     if let Some(error) = drive_error(app) {
         col = col.push(failure(Some(error)));
     }
-
-    // The running restore and its outcome, above the panel (in view without scrolling).
-    if backup.restore.running() {
-        col = col.push(busy(strings::restoring(), app.busy_phase));
-    }
-    if backup.panel == BackupPanel::Restore {
-        match &backup.restore {
-            BackupState::Done(report) => col = col.push(restore_report(report)),
-            BackupState::Failed(error) => {
-                col = col.push(outcome_error(strings::restore_failed(), error));
-            }
-            BackupState::Idle | BackupState::Running => {}
-        }
-    }
-    match backup.panel {
-        BackupPanel::Closed => {}
-        BackupPanel::Restore => col = col.push(restore_panel(backup, running)),
-    }
     col.into()
-}
-
-fn panel<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    container(content)
-        .width(Length::Fill)
-        .padding(theme::SPACE_SM)
-        .style(theme::outline_box)
-        .into()
-}
-
-fn path_row<'a>(
-    value: &'a str,
-    target: PickTarget,
-    on_input: impl Fn(String) -> Message + 'a,
-) -> Element<'a, Message> {
-    row![
-        input(value, false, on_input),
-        outlined(
-            strings::choose_file(),
-            Some(backup_msg(BackupMsg::Choose(target)))
-        ),
-    ]
-    .spacing(theme::SPACE_XS)
-    .align_y(Alignment::Center)
-    .into()
-}
-
-fn field_error(backup: &Backup) -> Element<'_, Message> {
-    match backup.field_error {
-        Some(error) => text(error)
-            .size(theme::TEXT_XS)
-            .color(palette().error)
-            .into(),
-        None => space().into(),
-    }
-}
-
-/// The restore form; Restore is off while `running` (a restore or an export).
-fn restore_panel(backup: &Backup, running: bool) -> Element<'_, Message> {
-    let mode = |label, mode: ImportMode| {
-        button(text(label))
-            .padding(Padding::from([theme::SPACE_2XS, theme::SPACE_MD]))
-            .style(theme::segment(backup.restore_mode == mode))
-            .on_press(backup_msg(BackupMsg::RestoreMode(mode)))
-    };
-    let mode_hint = match backup.restore_mode {
-        ImportMode::Merge => strings::restore_merge_hint(),
-        ImportMode::Replace => strings::restore_replace_hint(),
-    };
-    let actions: Element<'_, Message> = if backup.confirm_replace {
-        confirm_with(
-            strings::restore_replace_confirm(),
-            strings::replace(),
-            backup_msg(BackupMsg::ConfirmReplace),
-            backup_msg(BackupMsg::CancelReplace),
-        )
-    } else {
-        row![
-            primary(
-                strings::restore(),
-                (!running).then(|| backup_msg(BackupMsg::Restore))
-            ),
-            plain(strings::cancel(), Some(backup_msg(BackupMsg::Cancel))),
-        ]
-        .spacing(theme::SPACE_XS)
-        .align_y(Alignment::Center)
-        .into()
-    };
-    panel(
-        column![
-            heading(strings::restore_backup()),
-            field(
-                strings::backup_file(),
-                path_row(&backup.restore_path, PickTarget::RestoreBackup, |v| {
-                    backup_msg(BackupMsg::RestorePath(v))
-                }),
-                None,
-            ),
-            field(
-                strings::backup_password(),
-                input(&backup.restore_password.0, true, |v| {
-                    backup_msg(BackupMsg::RestorePassword(Password(v)))
-                })
-                .on_submit(backup_msg(BackupMsg::Restore))
-                .into(),
-                None,
-            ),
-            field(
-                strings::restore_mode(),
-                row![
-                    mode(strings::restore_merge(), ImportMode::Merge),
-                    mode(strings::restore_replace(), ImportMode::Replace),
-                ]
-                .spacing(theme::SPACE_XS)
-                .into(),
-                None,
-            ),
-            muted(mode_hint),
-            field_error(backup),
-            actions,
-        ]
-        .spacing(theme::SPACE_SM),
-    )
 }
 
 pub(super) fn outcome_error<'a>(
@@ -873,34 +722,6 @@ pub(super) fn names<'a>(
         ]
         .spacing(theme::SPACE_2XS),
     )
-}
-
-fn restore_report(report: &BackupImportReport) -> Element<'_, Message> {
-    let mut col = column![text(strings::restore_done(
-        report.added_sites,
-        report.added_workspaces,
-        report.secrets_restored
-    ))]
-    .spacing(theme::SPACE_SM);
-    col = names(
-        col,
-        strings::backup_secret_errors(),
-        report.secret_errors.iter().cloned(),
-        true,
-    );
-    col = names(
-        col,
-        strings::backup_skipped_sites(),
-        report.skipped_sites.iter().cloned(),
-        false,
-    );
-    col = names(
-        col,
-        strings::backup_skipped_workspaces(),
-        report.skipped_workspaces.iter().cloned(),
-        false,
-    );
-    col.into()
 }
 
 #[cfg(test)]

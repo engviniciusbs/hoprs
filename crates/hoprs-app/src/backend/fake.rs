@@ -83,7 +83,9 @@ use hoprs_core::{
 use hoprs_import::{ImportOptions, ImportReport};
 use hoprs_remote::{CompareOptions, CompareSignals, MemFs, Progress, RemoteFs, Summary};
 use hoprs_transfer::{ConflictPolicy, Event, TransferId, TransferItem, TransferSpec};
-use hoprs_vault::{BackupImportReport, ExportReport, ExportScope, ImportMode, UnreadableEntry};
+use hoprs_vault::{
+    BackupImportReport, BackupScope, ExportReport, ExportScope, ImportMode, UnreadableEntry,
+};
 use secrecy::{ExposeSecret, SecretString};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
@@ -92,8 +94,8 @@ use super::edit::{EditManager, EditSession, Launcher, UploadMode};
 use super::shells::{ShellControl, Shells, shell_closed};
 use super::{
     AuthMethod, BackendApi, BrokerEvent, ConnectError, ConnectResult, Connected, ControlOp,
-    DeleteTarget, EditChoice, EditEvent, EditId, EditSummary, KeptEdit, KnownHostEntry,
-    ProfileSnapshot, PromptAnswer, PromptId, SessionId, ShellId, ShellOutput, Side,
+    DeleteTarget, EditChoice, EditEvent, EditId, EditSummary, ImportSource, KeptEdit,
+    KnownHostEntry, ProfileSnapshot, PromptAnswer, PromptId, SessionId, ShellId, ShellOutput, Side,
     TransferSnapshot, WorkspaceTabs,
 };
 use crate::agent::AgentEvent;
@@ -271,6 +273,8 @@ struct State {
     /// How each session logged in, as the test set it.
     auth: HashMap<SessionId, AuthMethod>,
     calls: Vec<Call>,
+    /// What `identify_import` answers; `None` decides by the extension.
+    import_source: Option<ImportSource>,
     /// The next `save_workspace_tabs` calls fail with these.
     save_tab_failures: VecDeque<Error>,
     hang_shutdown: bool,
@@ -480,6 +484,12 @@ impl FakeBackend {
     /// The path of every `save_sealed`, in order.
     pub fn sealed_saves(&self) -> Vec<PathBuf> {
         self.state().sealed_saves.clone()
+    }
+
+    /// `identify_import` answers `source` whatever the path.
+    pub fn with_import_source(self, source: ImportSource) -> Self {
+        self.state().import_source = Some(source);
+        self
     }
 
     pub fn with_site(self, site: Site) -> Self {
@@ -1499,6 +1509,17 @@ impl BackendApi for FakeBackend {
         Ok(())
     }
 
+    async fn identify_import(&self, path: PathBuf) -> Result<ImportSource> {
+        let fixed = self.state().import_source;
+        Ok(fixed.unwrap_or_else(|| {
+            if path.extension().is_some_and(|ext| ext == "xml") {
+                ImportSource::Filezilla
+            } else {
+                ImportSource::Backup(BackupScope::Full)
+            }
+        }))
+    }
+
     async fn restore_backup(
         &self,
         path: PathBuf,
@@ -1647,6 +1668,29 @@ mod tests {
     use hoprs_transfer::Direction;
 
     use super::*;
+
+    /// `identify_import` goes by the extension unless a source is fixed.
+    #[tokio::test]
+    async fn fake_backend_identify_import() {
+        let fake = FakeBackend::new();
+        assert_eq!(
+            fake.identify_import("a/sitemanager.xml".into())
+                .await
+                .unwrap(),
+            ImportSource::Filezilla
+        );
+        assert_eq!(
+            fake.identify_import("a/b.hoprs".into()).await.unwrap(),
+            ImportSource::Backup(BackupScope::Full)
+        );
+        let fake = fake.with_import_source(ImportSource::Backup(BackupScope::Partial));
+        assert_eq!(
+            fake.identify_import("a/sitemanager.xml".into())
+                .await
+                .unwrap(),
+            ImportSource::Backup(BackupScope::Partial)
+        );
+    }
 
     /// The update calls: a scripted release (a failed check by default), scripted
     /// download events, both recorded.

@@ -1247,7 +1247,7 @@ async fn site_and_workspace_menus() {
 }
 
 #[test]
-fn sidebar_options_offer_export_everything() {
+fn sidebar_options_offer_import_and_export() {
     let mut app = App::new();
     let target = MenuTarget::SidebarOptions;
     app.update(Message::Menu(MenuMsg::Open(target)));
@@ -1257,14 +1257,20 @@ fn sidebar_options_offer_export_everything() {
         [
             MenuAction::ShowWorkspaces,
             MenuAction::ShowSites,
+            MenuAction::Import,
             MenuAction::ExportAll
         ]
     );
-    let last = &items[2];
-    assert!(last.rule_before && last.enabled);
-    assert_eq!(last.checked, None);
+    assert!(items[2].rule_before && items[2].enabled);
+    assert!(!items[3].rule_before && items[3].enabled);
+    assert_eq!(items[2].checked, None);
+    assert_eq!(items[3].checked, None);
     app.update(Message::Menu(MenuMsg::Choose(2)));
     assert!(app.menu.is_none());
+    assert!(matches!(app.form, Some(Form::Import)));
+    app.form = None;
+    app.update(Message::Menu(MenuMsg::Open(MenuTarget::SidebarOptions)));
+    app.update(Message::Menu(MenuMsg::Choose(3)));
     assert!(matches!(app.form, Some(Form::Export)));
     let flow = app.export.as_ref().expect("the export flow");
     assert!(matches!(
@@ -1283,6 +1289,9 @@ fn export_labels_and_icon() {
         assert_eq!(icon(action), Icon::ShieldCheck);
         assert_eq!(shortcut(action), None);
     }
+    assert_eq!(label(MenuAction::Import), "Import sites…");
+    assert_eq!(icon(MenuAction::Import), Icon::DownloadSimple);
+    assert_eq!(shortcut(MenuAction::Import), None);
 }
 
 #[tokio::test]

@@ -33,8 +33,8 @@ use hoprs_transfer::{
     TransferItem, TransferSpec,
 };
 use hoprs_vault::{
-    AppSecretStore, BackupImportReport, ExportParams, ExportReport, ExportScope, ImportMode,
-    MemoryStore, SecretStore, Vault,
+    AppSecretStore, BackupImportReport, BackupScope, ExportParams, ExportReport, ExportScope,
+    ImportMode, MemoryStore, SecretStore, Vault,
 };
 use secrecy::SecretString;
 use tokio::sync::{broadcast, mpsc, watch};
@@ -286,7 +286,7 @@ pub trait BackendApi: Send + Sync {
     /// The dialogs to show, for the UI's subscription. Only the first call gets it.
     fn prompt_events(&self) -> Option<mpsc::UnboundedReceiver<BrokerEvent>>;
 
-    /// "Import from FileZilla": reads and parses the `sitemanager.xml` at `path`, then
+    /// The FileZilla half of "Import sites": reads and parses the `sitemanager.xml` at `path`, then
     /// applies it to the vault (sites, passwords to the keyring, optionally folders as
     /// workspaces). An unreadable or invalid file is an `Err` and changes nothing.
     async fn import_filezilla(&self, path: PathBuf, options: ImportOptions)
@@ -302,6 +302,10 @@ pub trait BackendApi: Send + Sync {
         path: PathBuf,
         password: SecretString,
     ) -> Result<ExportReport>;
+    /// What the file at `path` is, by its content and never its name: a hoprs backup
+    /// (with its scope) or FileZilla's `sitemanager.xml`. Reads the first bytes only.
+    /// Anything else is `import-unknown-file`; a file that cannot be read is an `Err`.
+    async fn identify_import(&self, path: PathBuf) -> Result<ImportSource>;
     /// Restores a backup made by [`export_backup`](Self::export_backup).
     async fn restore_backup(
         &self,
@@ -386,6 +390,39 @@ fn not_connected() -> Error {
         "net-not-connected",
         "Not connected",
     )
+}
+
+/// What a file chosen on the Import sites screen turned out to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportSource {
+    /// A hoprs backup, full or partial.
+    Backup(BackupScope),
+    /// FileZilla's `sitemanager.xml`.
+    Filezilla,
+}
+
+/// How much of a file is read to tell XML from anything else.
+const SNIFF_BYTES: u64 = 4096;
+
+/// Reads `path` and decides what it is: the hoprs magic first, then a leading `<`.
+fn identify_file(path: &Path) -> Result<ImportSource> {
+    use std::io::Read;
+    if let Some(scope) = hoprs_vault::backup_scope(path)? {
+        return Ok(ImportSource::Backup(scope));
+    }
+    let mut head = Vec::new();
+    std::fs::File::open(path)?
+        .take(SNIFF_BYTES)
+        .read_to_end(&mut head)?;
+    let text = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&head);
+    if text.trim_ascii_start().first() == Some(&b'<') {
+        return Ok(ImportSource::Filezilla);
+    }
+    Err(Error::coded(
+        hoprs_core::ErrorKind::Protocol,
+        "import-unknown-file",
+        "This is not a .hoprs file or FileZilla's sitemanager.xml",
+    ))
 }
 
 /// Runs file work on the blocking pool.
@@ -1110,6 +1147,10 @@ impl BackendApi for Backend {
             }
         }
         result
+    }
+
+    async fn identify_import(&self, path: PathBuf) -> Result<ImportSource> {
+        blocking(move || identify_file(&path)).await
     }
 
     async fn restore_backup(
@@ -2034,6 +2075,78 @@ mod tests {
         assert!(backend.engine.snapshot().await.is_empty());
         // The broken file is left as it was.
         assert_eq!(std::fs::read(&queue).unwrap(), b"not a database");
+    }
+
+    /// What `identify_import` tells, by content, for the real backend.
+    #[tokio::test]
+    async fn identify_import_by_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = open(dir.path());
+        let site = Site::new("A", "a.example.com", "u", Protocol::Ssh);
+        backend.save_site(site.clone()).await.unwrap();
+        let export = dir.path().join("export.xml");
+        backend
+            .export_backup(ExportScope::All, export.clone(), SecretString::from("pw"))
+            .await
+            .unwrap();
+        assert_eq!(
+            backend.identify_import(export).await.unwrap(),
+            ImportSource::Backup(BackupScope::Full)
+        );
+        let part = dir.path().join("part");
+        backend
+            .export_backup(
+                ExportScope::Site(site.id),
+                part.clone(),
+                SecretString::from("pw"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            backend.identify_import(part).await.unwrap(),
+            ImportSource::Backup(BackupScope::Partial)
+        );
+
+        let put = |name: &str, bytes: &[u8]| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            path
+        };
+        for bytes in [
+            &b"<FileZilla3>"[..],
+            "\u{feff}<?xml".as_bytes(),
+            b"\n  <?xml",
+        ] {
+            let path = put("fz", bytes);
+            assert_eq!(
+                backend.identify_import(path).await.unwrap(),
+                ImportSource::Filezilla
+            );
+        }
+        for bytes in [&b"PK\x03\x04zip"[..], b"", b"plain text"] {
+            let err = backend
+                .identify_import(put("other.xml", bytes))
+                .await
+                .unwrap_err();
+            assert_eq!(err.kind, hoprs_core::ErrorKind::Protocol);
+            assert_eq!(err.code, Some("import-unknown-file"));
+            assert_eq!(
+                err.to_string(),
+                "This is not a .hoprs file or FileZilla's sitemanager.xml"
+            );
+        }
+        assert!(
+            backend
+                .identify_import(dir.path().join("missing"))
+                .await
+                .is_err()
+        );
+        assert!(
+            backend
+                .identify_import(dir.path().to_path_buf())
+                .await
+                .is_err()
+        );
     }
 
     /// A real import of hoprs-import's FileZilla fixture into a temporary profile, with

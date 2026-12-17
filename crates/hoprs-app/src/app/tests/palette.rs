@@ -184,6 +184,25 @@ async fn compare_folders_is_listed_for_files_tabs_only() {
     ));
 }
 
+#[test]
+fn palette_finds_import_by_either_word() {
+    for query in ["import", "hoprs", "filezilla"] {
+        let mut app = App::new();
+        app.update(palette(PaletteMsg::Open));
+        app.update(palette(PaletteMsg::Query(query.into())));
+        let found = app.palette_results();
+        assert!(
+            found.iter().any(|e| e.item == PaletteItem::Import),
+            "{query}: {found:?}"
+        );
+    }
+    let mut app = App::new();
+    app.update(palette(PaletteMsg::Open));
+    app.update(palette(PaletteMsg::Query("import".into())));
+    app.update(palette(PaletteMsg::Run));
+    assert!(matches!(app.form, Some(Form::Import)));
+}
+
 #[tokio::test]
 async fn palette_lists_context_actions() {
     // Nothing open: the global actions only.
@@ -191,7 +210,7 @@ async fn palette_lists_context_actions() {
     let entries = all(&app);
     for label in [
         strings::new_site(),
-        strings::import_filezilla(),
+        strings::palette_import(),
         strings::settings(),
         strings::palette_toggle_queue(),
         strings::palette_toggle_log(),

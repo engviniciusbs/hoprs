@@ -2,7 +2,7 @@
 //! the backend.
 
 use crate::terminal::Redacted;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,7 +19,7 @@ use crate::app::edit::{EditsFor, FLUSH_LIMIT, Settle, Settled};
 use crate::app::terminal::ShellSignal;
 use crate::app::{
     CompareItem, CompareMsg, CompareRunId, EditMsg, Effect, ExportMsg, FileAction, Message,
-    PickTarget, ProfileOp, RequestId, TabId, TerminalMsg, UpdateMsg,
+    ProfileOp, RequestId, TabId, TerminalMsg, UpdateMsg,
 };
 use crate::backend::{
     BackendApi, KeptEdit, KnownHostEntry, PromptAnswer, PromptId, SessionId, ShellId, ShellOutput,
@@ -279,9 +279,9 @@ pub fn run(
                 .is_ok_and(|found| found.unwrap_or(false));
             Message::Export(ExportMsg::TargetChecked { path, exists })
         }),
-        Effect::PickFile(target) => Task::perform(pick_file(target), move |path| {
-            Message::FilePicked { target, path }
-        }),
+        Effect::FindFilezilla(path) => Task::future(find_filezilla(path)),
+        Effect::IdentifyImport(path) => Task::future(identify_import(backend, path)),
+        Effect::PickImportFile => Task::perform(pick_import_file(), Message::ImportFilePicked),
         Effect::PickExportFile { name } => Task::perform(pick_export_file(name), |path| {
             Message::Export(ExportMsg::Picked(path))
         }),
@@ -572,7 +572,23 @@ where
     })
 }
 
-/// "Import from FileZilla": the backend reads, parses and applies the file on the
+/// FileZilla's `sitemanager.xml` at `path`, if it is a file there (read on the blocking
+/// pool; an error counts as "not there").
+pub async fn find_filezilla(path: PathBuf) -> Message {
+    let probe = path.clone();
+    let found = tokio::task::spawn_blocking(move || probe.is_file())
+        .await
+        .unwrap_or(false);
+    Message::FilezillaFound(found.then_some(path))
+}
+
+/// What the file chosen for an import is, by its content.
+pub async fn identify_import(backend: Arc<dyn BackendApi>, path: PathBuf) -> Message {
+    let result = backend.identify_import(path.clone()).await;
+    Message::ImportIdentified { path, result }
+}
+
+/// The FileZilla import: the backend reads, parses and applies the file on the
 /// blocking pool.
 pub async fn import_filezilla(
     backend: Arc<dyn BackendApi>,
@@ -664,34 +680,27 @@ pub async fn save_settings(backend: Arc<dyn BackendApi>, settings: Settings) -> 
     Message::SettingsSaved(backend.save_settings(settings).await)
 }
 
-/// The system file dialog (on Linux the XDG desktop portal, else zenity), on its own
-/// thread: the UI keeps running. `None` if cancelled or no dialog is available.
-async fn pick_file(target: PickTarget) -> Option<PathBuf> {
-    let home = dirs::home_dir();
-    let dialog = rfd::AsyncFileDialog::new();
-    let dialog = match &home {
+/// The import's open dialog (on Linux the XDG desktop portal, else zenity), on its own
+/// thread: the UI keeps running. It starts at home and lists hoprs and FileZilla files
+/// first; any file can be chosen (the content decides what it is). `None` if cancelled or
+/// no dialog is available.
+async fn pick_import_file() -> Option<PathBuf> {
+    let mut dialog = rfd::AsyncFileDialog::new().set_title(strings::pick_import());
+    // macOS merges every filter into one allowed-types list, where "*" is undocumented: a
+    // renamed .hoprs could be greyed out, so there it takes no filter at all.
+    if !cfg!(target_os = "macos") {
+        dialog = dialog
+            .add_filter(strings::pick_filter_import(), &["hoprs", "xml"])
+            .add_filter(strings::pick_filter_all(), &["*"]);
+    }
+    let dialog = match dirs::home_dir() {
         Some(home) => dialog.set_directory(home),
         None => dialog,
     };
-    let handle = match target {
-        PickTarget::Sitemanager => {
-            let dialog = match hoprs_import::default_sitemanager_path()
-                .as_deref()
-                .and_then(Path::parent)
-                .filter(|dir| dir.is_dir())
-            {
-                Some(dir) => dialog.set_directory(dir),
-                None => dialog,
-            };
-            dialog
-                .set_title(strings::pick_sitemanager())
-                .add_filter(strings::pick_filter_xml(), &["xml"])
-                .pick_file()
-                .await
-        }
-        PickTarget::RestoreBackup => dialog.set_title(strings::pick_restore()).pick_file().await,
-    };
-    handle.map(|handle| handle.path().to_path_buf())
+    dialog
+        .pick_file()
+        .await
+        .map(|handle| handle.path().to_path_buf())
 }
 
 /// The export's save dialog, proposing `name` in Documents (else home), as the File field

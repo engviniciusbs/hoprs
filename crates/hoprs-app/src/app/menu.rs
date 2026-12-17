@@ -126,6 +126,8 @@ pub enum MenuAction {
     Export,
     /// Opens the export screen for everything (the sidebar's ⋯ menu).
     ExportAll,
+    /// Opens the "Import sites" screen (the sidebar's ⋯ menu).
+    Import,
     /// The tab's ×.
     CloseTab,
     /// Every other tab of the strip closes (each as its × would).
@@ -191,10 +193,13 @@ impl App {
                 checked: Some(!self.section(section).hidden),
                 ..MenuItem::new(action)
             })
-            .chain(std::iter::once(MenuItem {
-                rule_before: true,
-                ..MenuItem::new(MenuAction::ExportAll)
-            }))
+            .chain([
+                MenuItem {
+                    rule_before: true,
+                    ..MenuItem::new(MenuAction::Import)
+                },
+                MenuItem::new(MenuAction::ExportAll),
+            ])
             .collect(),
             MenuTarget::Pane { tab, side, row } => self.pane_menu(*tab, *side, *row),
             MenuTarget::CompareRow { tab, index } => self.compare_menu(*tab, *index),
@@ -344,6 +349,7 @@ impl App {
             (MenuTarget::SidebarOptions, MenuAction::ShowSites) => {
                 self.set_hidden(SidebarSection::Sites)
             }
+            (MenuTarget::SidebarOptions, MenuAction::Import) => Message::OpenImport,
             (MenuTarget::SidebarOptions, MenuAction::ExportAll) => {
                 Message::Export(ExportMsg::Open(ExportScope::All))
             }

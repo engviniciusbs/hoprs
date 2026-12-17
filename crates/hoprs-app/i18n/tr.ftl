@@ -113,7 +113,8 @@ sidebar-collapse = Daralt
 sidebar-expand = Genişlet
 no-workspaces = Henüz çalışma alanı yok
 no-sites = Henüz site yok
-import-filezilla = FileZilla'dan içe aktar
+import-sites = Siteleri içe aktar…
+palette-import = Siteleri içe aktar (.hoprs veya FileZilla)…
 settings = Ayarlar
 key-settings = Ctrl ,
 key-settings-macos = ⌘ ,
@@ -468,14 +469,20 @@ remove-known-hosts-question =
 also-covers-one-host = { $line }. satır başka host'ları da kapsıyor (bir desen veya ad listesi): kaldırırsanız bu anahtar onlar için de unutulur.
 also-covers-other-hosts = { $lines } numaralı satırlar başka host'ları da kapsıyor (desenler veya ad listeleri): kaldırırsanız bu anahtarlar onlar için de unutulur.
 
-## Import from FileZilla
-import-title = FileZilla'dan içe aktar
+## Import sites (a .hoprs file or FileZilla's sitemanager.xml)
+import-title = Siteleri içe aktar
 import-step-file = 1  Dosya
-import-step-folders = 2  Klasörler
+import-step-options = 2  Seçenekler
 import-step-report = 3  Rapor
-import-file-label = FileZilla'nın site yöneticisi dosyası
-import-file-hint = Genellikle FileZilla'nın yapılandırma klasöründeki sitemanager.xml. Parolalar sistem anahtarlığına gider.
-import-path-required = sitemanager.xml dosyasını seçin
+import-file-label = Dosya
+import-file-hint = hoprs'tan dışa aktarılmış bir .hoprs dosyası veya FileZilla'nın sitemanager.xml dosyası. Parolalar sistem anahtarlığına gider.
+import-filezilla-found = Bu bilgisayarda FileZilla bulundu
+import-filezilla-use = Kullan
+import-checking = Dosya okunuyor…
+import-password-hint = Dosya dışa aktarılırken girilen parola.
+import-partial-note = Bu dosyada bir site veya bir çalışma alanı var. Yeni olanlar eklenir; sahip olduğunuz siteler ve çalışma alanları kalır.
+import-waits-export = Bir dışa aktarma sürüyor. Bittiğinde içe aktarabilirsiniz.
+import-action = İçe aktar
 choose-file = Seç…
 next = İleri
 back = Geri
@@ -497,8 +504,9 @@ delete-sitemanager-confirm = FileZilla'nın sitemanager.xml dosyası silinsin mi
 deleting-sitemanager = Siliniyor…
 sitemanager-deleted = sitemanager.xml silindi
 done = Bitti
-pick-sitemanager = FileZilla'nın sitemanager.xml dosyasını seçin
-pick-filter-xml = XML dosyaları
+pick-import = Bir .hoprs dosyası veya FileZilla'nın sitemanager.xml dosyasını seçin
+pick-filter-import = hoprs ve FileZilla dosyaları
+pick-filter-all = Tüm dosyalar
 
 ## Settings
 settings-general = Genel
@@ -507,7 +515,7 @@ settings-transfers-description = Aynı anda kaç dosyanın taşınacağı, var o
 settings-compare-description = Klasörlerin ne zaman karşılaştırılacağı ve dışarıda bırakılan adlar.
 settings-editing-description = Uzak dosyaları açan düzenleyici.
 settings-terminal-description = Terminal sekmelerinin görünümü ve ne kadarını hatırlayacakları.
-settings-backup-description = Sitelerinizi, çalışma alanlarınızı ve parolalarınızı bir dosyaya kaydedin ya da geri yükleyin.
+settings-backup-description = Sitelerinizi, çalışma alanlarınızı ve parolalarınızı bir dosyaya kaydedin veya bir dosyadan içe aktarın.
 settings-agents-description = Kod ajanlarının izin verdiğiniz sitelerde çalışmasını sağlayın.
 agents-allow = Ajanların hoprs'a bağlanmasına izin ver
 agents-allow-hint = Bu açıkken, bu bilgisayarda sizin adınıza çalışan bir program hoprs'a ulaşabilir. Her sitenin yine de kendi düzeyi gerekir; bu düzey sitenin formunda ayarlanır.
@@ -547,7 +555,7 @@ increase = +
 backup = Backup
 backup-hint = Tüm site, çalışma alanı ve kayıtlı parolaları içeren tek bir şifreli dosya. Parolayı saklayın: o olmadan yedek açılamaz.
 export-backup = Yedeği dışa aktar…
-restore-backup = Yedeği geri yükle…
+import-backup = Yedeği içe aktar…
 backup-file = Dosya
 backup-password = Parola
 backup-password-confirm = Parola (tekrar)
@@ -556,9 +564,8 @@ backup-password-required = Bir parola girin
 backup-passwords-differ = Parolalar eşleşmiyor
 export = Dışa aktar
 export-overwrite-confirm = Bu dosya zaten var. Yeni yedekle üzerine yazılsın mı?
-restore = Geri yükle
 exporting = Yedek şifreleniyor… bu birkaç saniye sürer
-restoring = Yedeğin şifresi çözülüyor… bu birkaç saniye sürer
+restoring = Dosyanın şifresi çözülüyor… bu birkaç saniye sürer
 restore-mode = Kip
 restore-merge = Birleştir
 restore-merge-hint = Yenileri ekler; sahip olduğunuz siteler ve çalışma alanları kalır.
@@ -567,21 +574,23 @@ restore-replace-hint = Her şey yedekteki gibi olur: yedekte olmayan siteler, ç
 restore-replace-confirm = Tüm siteler, çalışma alanları ve kayıtlı parolalar yedektekilerle değiştirilsin mi?
 replace = Değiştir
 export-failed = Yedek yazılmadı
-restore-failed = Hiçbir şey geri yüklenmedi
-backup-secret-errors = Geri yüklenemeyen parolalar
+restore-failed = Hiçbir şey içe aktarılmadı
+backup-secret-errors = Anahtarlık sorunları
 backup-missing-secrets = Parolası olmadan kaydedildi (anahtarlıkta yok)
 backup-skipped-unreadable = Dışa aktarılmadı (okunamayan kayıtlar)
 backup-skipped-sites = Zaten burada olan siteler (korundu)
 backup-skipped-workspaces = Zaten burada olan çalışma alanları (korundu)
 export-ellipsis = Dışa aktar…
 export-everything = Tümünü dışa aktar…
+export-import-hint = Başka bir bilgisayarda açmak için: hoprs kenar çubuğunun altındaki "Siteleri içe aktar…".
+export-import-hint-drive = Başka bir bilgisayarda açmak için: Drive'dan indirin, ardından hoprs kenar çubuğunun altındaki "Siteleri içe aktar…".
 export-title-site = "{ $name }" dışa aktar (site)
 export-title-workspace = "{ $name }" dışa aktar (çalışma alanı, { $sites })
 export-title-all = Tümünü dışa aktar ({ $sites }, { $workspaces })
 export-password-hint = Bu parolayı saklayın: o olmadan dosya açılamaz.
-export-partial-note = Bu dosya sitelerinizin yalnızca bir kısmını içerecek. Birleştir ile geri yükleyin; hoprs 1.5.0 ve öncesi bu dosyayı açamaz.
+export-partial-note = Bu dosyada sitelerinizin yalnızca bir kısmı olacak. İçe aktarıldığında mevcut olanlara eklenirler; hoprs 1.5.0 ve öncesi bu dosyayı açamaz.
+export-waits-import = Bir içe aktarma sürüyor. Bittiğinde dışa aktarabilirsiniz.
 pick-export = hoprs yedeğini kaydet
-pick-restore = Bir hoprs yedeği seçin
 export-done = { $sites }, { $workspaces } ve { $secrets } dışa aktarıldı.
 drive-name-required = Dosya için bir ad girin
 # The pages the browser shows after connecting to Google Drive.
@@ -615,7 +624,7 @@ password-count =
     [one] { $count } parola
    *[other] { $count } parola
     }
-restore-done = { $sites }, { $workspaces } ve { $secrets } geri yüklendi.
+restore-done = { $sites }, { $workspaces } ve { $secrets } içe aktarıldı.
 
 ## Remote editing
 edit-file = Düzenle
@@ -809,6 +818,7 @@ error-queue-database-error = Kuyruk veritabanı hatası
 error-queue-newer-version = Aktarım kuyruğu hoprs'un daha yeni bir sürümü tarafından kaydedilmiş
 
 ## Errors — import, settings, editing and sessions
+error-import-unknown-file = Bu bir .hoprs dosyası veya FileZilla'nın sitemanager.xml dosyası değil
 error-import-cannot-read = sitemanager.xml okunamıyor
 error-import-file-too-large = sitemanager.xml çok büyük
 error-import-delete-symlink = silinmiyor: yol bir sembolik bağlantı

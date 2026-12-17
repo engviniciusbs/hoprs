@@ -260,8 +260,13 @@ pub fn no_workspaces() -> &'static str {
 pub fn no_sites() -> &'static str {
     tr("no-sites")
 }
-pub fn import_filezilla() -> &'static str {
-    tr("import-filezilla")
+/// The sidebar footer's "Import sites…".
+pub fn import_sites() -> &'static str {
+    tr("import-sites")
+}
+/// The palette's entry for the import screen (names both kinds of file).
+pub fn palette_import() -> &'static str {
+    tr("palette-import")
 }
 pub fn settings() -> &'static str {
     tr("settings")
@@ -1358,15 +1363,15 @@ pub fn also_covers_other_hosts(lines: &[usize]) -> String {
         ),
     }
 }
-// Import from FileZilla.
+// Import sites (a hoprs file or FileZilla's sitemanager.xml).
 pub fn import_title() -> &'static str {
     tr("import-title")
 }
 pub fn import_step_file() -> &'static str {
     tr("import-step-file")
 }
-pub fn import_step_folders() -> &'static str {
-    tr("import-step-folders")
+pub fn import_step_options() -> &'static str {
+    tr("import-step-options")
 }
 pub fn import_step_report() -> &'static str {
     tr("import-step-report")
@@ -1377,8 +1382,23 @@ pub fn import_file_label() -> &'static str {
 pub fn import_file_hint() -> &'static str {
     tr("import-file-hint")
 }
-pub fn import_path_required() -> &'static str {
-    tr("import-path-required")
+pub fn import_filezilla_found() -> &'static str {
+    tr("import-filezilla-found")
+}
+pub fn import_filezilla_use() -> &'static str {
+    tr("import-filezilla-use")
+}
+pub fn import_checking() -> &'static str {
+    tr("import-checking")
+}
+pub fn import_password_hint() -> &'static str {
+    tr("import-password-hint")
+}
+pub fn import_partial_note() -> &'static str {
+    tr("import-partial-note")
+}
+pub fn import_action() -> &'static str {
+    tr("import-action")
 }
 pub fn choose_file() -> &'static str {
     tr("choose-file")
@@ -1443,11 +1463,14 @@ pub fn sitemanager_deleted() -> &'static str {
 pub fn done() -> &'static str {
     tr("done")
 }
-pub fn pick_sitemanager() -> &'static str {
-    tr("pick-sitemanager")
+pub fn pick_import() -> &'static str {
+    tr("pick-import")
 }
-pub fn pick_filter_xml() -> &'static str {
-    tr("pick-filter-xml")
+pub fn pick_filter_import() -> &'static str {
+    tr("pick-filter-import")
+}
+pub fn pick_filter_all() -> &'static str {
+    tr("pick-filter-all")
 }
 // Settings.
 pub fn settings_general() -> &'static str {
@@ -1566,8 +1589,8 @@ pub fn backup_hint() -> &'static str {
 pub fn export_backup() -> &'static str {
     tr("export-backup")
 }
-pub fn restore_backup() -> &'static str {
-    tr("restore-backup")
+pub fn import_backup() -> &'static str {
+    tr("import-backup")
 }
 pub fn backup_file() -> &'static str {
     tr("backup-file")
@@ -1656,9 +1679,6 @@ pub fn export() -> &'static str {
 pub fn export_overwrite_confirm() -> &'static str {
     tr("export-overwrite-confirm")
 }
-pub fn restore() -> &'static str {
-    tr("restore")
-}
 pub fn exporting() -> &'static str {
     tr("exporting")
 }
@@ -1710,9 +1730,6 @@ pub fn backup_skipped_workspaces() -> &'static str {
 pub fn pick_export() -> &'static str {
     tr("pick-export")
 }
-pub fn pick_restore() -> &'static str {
-    tr("pick-restore")
-}
 /// "Exported 12 sites, 3 workspaces and 9 passwords."
 pub fn export_done(sites: usize, workspaces: usize, secrets: usize) -> String {
     tr_args(
@@ -1745,6 +1762,14 @@ pub fn export_ellipsis() -> &'static str {
 pub fn export_everything() -> &'static str {
     tr("export-everything")
 }
+/// Under a successful export to a file: where the file opens again.
+pub fn export_import_hint() -> &'static str {
+    tr("export-import-hint")
+}
+/// The same after an upload to Google Drive.
+pub fn export_import_hint_drive() -> &'static str {
+    tr("export-import-hint-drive")
+}
 /// `Export everything (12 sites, 3 workspaces)`.
 pub fn export_title_all(sites: usize, workspaces: usize) -> String {
     tr_args(
@@ -1761,6 +1786,12 @@ pub fn export_password_hint() -> &'static str {
 pub fn export_partial_note() -> &'static str {
     tr("export-partial-note")
 }
+pub fn export_waits_import() -> &'static str {
+    tr("export-waits-import")
+}
+pub fn import_waits_export() -> &'static str {
+    tr("import-waits-export")
+}
 
 /// A number of workspaces: "1 workspace", "3 workspaces".
 fn workspace_count(n: usize) -> String {
@@ -1771,7 +1802,7 @@ fn workspace_count(n: usize) -> String {
 fn password_count(n: usize) -> String {
     tr_args("password-count", &[("count", n.into())])
 }
-/// "Restored 2 sites, 1 workspace and 2 passwords."
+/// "Imported 2 sites, 1 workspace and 2 passwords."
 pub fn restore_done(sites: usize, workspaces: usize, secrets: usize) -> String {
     tr_args(
         "restore-done",
@@ -2392,7 +2423,7 @@ mod tests {
                     ("secrets", "2 senhas".into())
                 ]
             ),
-            "Restaurados 2 sites, 1 workspace e 2 senhas."
+            "Importados 2 sites, 1 workspace e 2 senhas."
         );
         assert_eq!(pt("seconds", &[("secs", 30u64.into())]), "30 s");
     }
@@ -2405,11 +2436,11 @@ mod tests {
         );
         assert_eq!(
             super::restore_done(2, 1, 2),
-            "Restored 2 sites, 1 workspace and 2 passwords."
+            "Imported 2 sites, 1 workspace and 2 passwords."
         );
         assert_eq!(
             super::restore_done(0, 1, 1),
-            "Restored 0 sites, 1 workspace and 1 password."
+            "Imported 0 sites, 1 workspace and 1 password."
         );
         assert_eq!(super::seconds(30), "30 s");
         assert_eq!(

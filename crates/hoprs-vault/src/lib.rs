@@ -19,7 +19,10 @@ use hoprs_core::{Error, ErrorKind, Result, Site, SiteId, Workspace, WorkspaceId}
 use secrecy::SecretString;
 
 pub use atomic::write_atomic;
-pub use export::{BackupImportReport, ExportParams, ExportReport, ExportScope, ImportMode};
+pub use export::{
+    BackupImportReport, BackupScope, ExportParams, ExportReport, ExportScope, ImportMode,
+    backup_scope,
+};
 pub use profiles::UnreadableEntry;
 pub use secrets::{
     AppSecret, AppSecretStore, KeyringStore, MemoryStore, SecretKind, SecretStore,

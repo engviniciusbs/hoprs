@@ -332,12 +332,35 @@ fn unseal(file: &[u8], password: &SecretString) -> Result<Zeroizing<Vec<u8>>> {
     decrypt(&header, aad, Zeroizing::new(body.to_vec()), password)
 }
 
-/// Reads and decrypts the backup at `path`, returning its (authenticated)
-/// format version too. The header is read and checked
-/// first, then the size against [`MAX_BACKUP_BYTES`]; only then is the rest
-/// read, into one exactly-sized buffer that is decrypted in place.
-fn read_backup(path: &Path, password: &SecretString) -> Result<(u16, Zeroizing<Vec<u8>>)> {
+/// Whether a backup file holds everything or one site or workspace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackupScope {
+    /// Format version 1: restores with Merge or Replace.
+    Full,
+    /// Format version 2: one site or one workspace, restores with Merge only.
+    Partial,
+}
+
+/// Reads the first bytes of a file. `None` when it does not start with the hoprs magic
+/// (decided by content, never by name); a header that starts with it but is damaged or of
+/// an unknown version is an `Err` like on restore. No Argon2 runs and the body is not read.
+pub fn backup_scope(path: &Path) -> Result<Option<BackupScope>> {
     let mut file = fs::File::open(path)?;
+    let (prefix, filled) = read_prefix(&mut file)?;
+    if filled < MAGIC.len() || &prefix[..MAGIC.len()] != MAGIC {
+        return Ok(None);
+    }
+    let file_len = file.metadata()?.len();
+    let header = Header::decode(&prefix[..filled], file_len)?;
+    Ok(Some(if header.version == FORMAT_FULL {
+        BackupScope::Full
+    } else {
+        BackupScope::Partial
+    }))
+}
+
+/// Reads up to [`HEADER_LEN`] bytes from the start of `file`.
+fn read_prefix(file: &mut fs::File) -> Result<([u8; HEADER_LEN], usize)> {
     let mut prefix = [0u8; HEADER_LEN];
     let mut filled = 0;
     while filled < HEADER_LEN {
@@ -348,6 +371,16 @@ fn read_backup(path: &Path, password: &SecretString) -> Result<(u16, Zeroizing<V
             Err(err) => return Err(err.into()),
         }
     }
+    Ok((prefix, filled))
+}
+
+/// Reads and decrypts the backup at `path`, returning its (authenticated)
+/// format version too. The header is read and checked
+/// first, then the size against [`MAX_BACKUP_BYTES`]; only then is the rest
+/// read, into one exactly-sized buffer that is decrypted in place.
+fn read_backup(path: &Path, password: &SecretString) -> Result<(u16, Zeroizing<Vec<u8>>)> {
+    let mut file = fs::File::open(path)?;
+    let (prefix, filled) = read_prefix(&mut file)?;
     let file_len = file.metadata()?.len();
     let header = Header::decode(&prefix[..filled], file_len)?;
     if file_len > MAX_BACKUP_BYTES {
@@ -957,6 +990,58 @@ mod tests {
 
     fn pw(s: &str) -> SecretString {
         SecretString::from(s)
+    }
+
+    #[test]
+    fn backup_scope_reads_the_header() {
+        let src = source();
+        let dir = tempfile::tempdir().unwrap();
+        let full = dir.path().join("full.hoprs");
+        let part = dir.path().join("part.hoprs");
+        src.vault
+            .export(&full, &ExportScope::All, &pw("pw"), LOW)
+            .unwrap();
+        src.vault
+            .export(&part, &ExportScope::Site(src.a.id.clone()), &pw("pw"), LOW)
+            .unwrap();
+        assert_eq!(backup_scope(&full).unwrap(), Some(BackupScope::Full));
+        assert_eq!(backup_scope(&part).unwrap(), Some(BackupScope::Partial));
+    }
+
+    #[test]
+    fn the_name_does_not_decide() {
+        let src = source();
+        let dir = tempfile::tempdir().unwrap();
+        let full = dir.path().join("full.hoprs");
+        src.vault
+            .export(&full, &ExportScope::All, &pw("pw"), LOW)
+            .unwrap();
+        for name in ["x.xml", "x", "x.bak"] {
+            let copy = dir.path().join(name);
+            fs::copy(&full, &copy).unwrap();
+            assert_eq!(backup_scope(&copy).unwrap(), Some(BackupScope::Full));
+        }
+    }
+
+    #[test]
+    fn backup_scope_of_other_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let put = |name: &str, bytes: &[u8]| {
+            let path = dir.path().join(name);
+            fs::write(&path, bytes).unwrap();
+            path
+        };
+        for bytes in [&b""[..], b"abc", b"<?xml"] {
+            assert_eq!(backup_scope(&put("other", bytes)).unwrap(), None);
+        }
+        let err = backup_scope(&put("magic", MAGIC)).unwrap_err();
+        assert_eq!(err.code, Some("backup-truncated"));
+        let mut v9 = vec![0u8; HEADER_LEN + TAG_LEN];
+        v9[..8].copy_from_slice(MAGIC);
+        v9[8..10].copy_from_slice(&9u16.to_be_bytes());
+        let err = backup_scope(&put("v9", &v9)).unwrap_err();
+        assert_eq!(err.code, Some("backup-unsupported-version"));
+        assert!(backup_scope(&dir.path().join("missing")).is_err());
     }
 
     fn ssh_site(name: &str) -> Site {
