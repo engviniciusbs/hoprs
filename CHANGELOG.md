@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.0 — 2026-12-17
 
 One screen, "Import sites", opens a `.hoprs` file or FileZilla's `sitemanager.xml`.
 
@@ -10,6 +10,7 @@ One screen, "Import sites", opens a `.hoprs` file or FileZilla's `sitemanager.xm
 - The File field starts empty. If FileZilla's `sitemanager.xml` is in its usual place, a line offers it with **Use**.
 - An import goes on if you leave the screen; its result, a failure too, is shown when you open the screen again.
 - After an export, the export screen says how to open the file on another computer: "Import sites…" at the bottom of the sidebar (for Google Drive: download it first).
+- While an export runs, the import screen says that Import waits for it, and the export screen does the same during the import of a `.hoprs` file.
 - The file dialog asks for the filters "hoprs and FileZilla files" and "All files"; on macOS it asks for none.
 - The file format, and what Merge and Replace do, are unchanged. hoprs 1.6.0 and older keep "Restore backup…" in Settings → Backup.
 
